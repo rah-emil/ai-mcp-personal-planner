@@ -167,9 +167,11 @@ export async function searchTasks(
   let order = 'updated_at DESC';
   const words = searchWords(input.query ?? '');
   if (words.length > 0) {
-    // SQLite ignores case in English only, so the usual spellings are listed. More words, higher rank.
+    // LOWER() in SQLite works for English only (`GitHub`), so for other languages the usual spellings
+    // are looked for in the text as it is. More words, higher rank.
+    const text = `(tasks.title || ' ' || tasks.description)`;
     const score = `(SELECT COUNT(DISTINCT w.value ->> 0) FROM json_each(?) AS w, json_each(w.value) AS s
-      WHERE instr(tasks.title || ' ' || tasks.description, s.value) > 0)`;
+      WHERE instr(${text}, s.value) > 0 OR instr(LOWER(${text}), s.value) > 0)`;
     const json = JSON.stringify(words);
     where.push(`${score} > 0`);
     order = `${score} DESC, updated_at DESC`;
