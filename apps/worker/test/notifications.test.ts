@@ -46,7 +46,7 @@ async function addTask(values: Partial<Task> = {}) {
     .run();
   return task;
 }
-const change = { by: 'agent', created: false, statusChanged: true, noted: true } as const;
+const change = { by: 'agent', created: false, statusChanged: true, rescheduled: false, noted: true } as const;
 const at = (time: string) => new Date(`2026-01-${time}Z`);
 const remind = (time: string) => sendReminders(env, at(time));
 

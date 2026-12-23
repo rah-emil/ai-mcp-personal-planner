@@ -1,5 +1,6 @@
 import { dayToLocalDate, planDay } from '@planner/shared';
 
+import { DayLoadCard } from '@/components/day-load';
 import { TabScreen } from '@/components/tab-screen';
 import { TaskList } from '@/components/task-row';
 import { Button, EmptyState, Section } from '@/components/ui';
@@ -34,7 +35,9 @@ export default function TodayScreen() {
             />
           )}
         </EmptyState>
-      ) : null}
+      ) : (
+        <DayLoadCard day={today} />
+      )}
       {plan.waiting.length > 0 ? (
         <Section title={t.today.waiting} color={theme.status.needs_input}>
           <TaskList tasks={plan.waiting} day={today} />

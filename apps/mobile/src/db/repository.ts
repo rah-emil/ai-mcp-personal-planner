@@ -10,6 +10,7 @@ import {
   type Task,
   type TaskDraft,
   type TaskNote,
+  type WorkHours,
 } from '@planner/shared';
 import { randomUUID } from 'expo-crypto';
 import type { SQLiteDatabase } from 'expo-sqlite';
@@ -28,6 +29,16 @@ export const listTasks = (db: SQLiteDatabase): Promise<Task[]> =>
 
 export const listNotes = (db: SQLiteDatabase, taskId: string): Promise<TaskNote[]> =>
   selectRows(db, 'task_notes', 'task_id = ? ORDER BY created_at DESC', taskId);
+
+export const listWorkHours = (db: SQLiteDatabase): Promise<WorkHours[]> =>
+  selectRows(db, 'work_hours', 'true');
+
+/** Sets the work window of a weekday or a day; `null` takes it back. */
+export const setWorkHours = (
+  db: SQLiteDatabase,
+  id: WorkHours['id'],
+  minutes: number | null,
+): Promise<void> => insertRow(db, 'work_hours', { id, minutes, updatedAt: now() });
 
 export interface ProjectDraft {
   name: string;
@@ -58,6 +69,7 @@ const cleanTask = (draft: TaskDraft): TaskDraft => ({
   income: draft.income,
   scheduledOn: draft.scheduledOn,
   scheduledTime: draft.scheduledOn && draft.scheduledTime,
+  durationMinutes: draft.durationMinutes,
   dueOn: draft.dueOn,
   repeat: draft.repeat,
   timesPerDay: draft.timesPerDay,

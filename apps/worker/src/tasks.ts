@@ -6,6 +6,7 @@ import {
   formatRepeat,
   groupByDay,
   isOpen,
+  isRescheduled,
   isWaitingForOwner,
   localTime,
   nextTask,
@@ -18,10 +19,13 @@ import {
   seriesIds,
   STATUSES,
   TASK_COLUMNS,
+  WORK_HOURS_COLUMNS,
+  workload,
   type Project,
   type Status,
   type Task,
   type TaskNote,
+  type WorkHours,
 } from '@planner/shared';
 
 import { listDevices } from './apns';
@@ -82,6 +86,7 @@ const summary = (task: Found) =>
     income: task.income || null,
     scheduledOn: task.scheduledOn,
     scheduledTime: task.scheduledOn && task.scheduledTime,
+    durationMinutes: task.durationMinutes,
     dueOn: task.dueOn,
     repeat: task.repeat,
     ...(task.timesPerDay > 1 ? { timesPerDay: task.timesPerDay, timesDone: task.timesDone } : {}),
@@ -237,6 +242,7 @@ export interface TaskInput {
   income?: Task['income'];
   scheduledOn?: string | null;
   scheduledTime?: string | null;
+  durationMinutes?: number | null;
   dueOn?: string | null;
   repeat?: string | null;
   timesPerDay?: number;
@@ -265,6 +271,7 @@ export async function writeTask(env: Env, input: TaskInput) {
     income,
     scheduledOn,
     scheduledTime: input.scheduledTime,
+    durationMinutes: input.durationMinutes,
     dueOn,
     repeat,
     timesPerDay,
@@ -321,6 +328,7 @@ export async function writeTask(env: Env, input: TaskInput) {
       income: income ?? 0,
       scheduledOn: scheduledOn ?? null,
       scheduledTime: input.scheduledTime ?? null,
+      durationMinutes: input.durationMinutes ?? null,
       dueOn: dueOn ?? null,
       repeat: repeat ?? null,
       timesPerDay: timesPerDay ?? 1,
@@ -405,6 +413,7 @@ export async function writeTask(env: Env, input: TaskInput) {
     created: !existing,
     statusChanged,
     noted: note !== undefined,
+    rescheduled: existing !== undefined && isRescheduled(existing, task),
     note,
   }).catch((error: unknown) => {
     console.error(error);
@@ -478,19 +487,33 @@ async function findExisting(
 
 /** The owner's plan as the app shows it, in the time zone of the owner's phone. */
 export async function agenda(db: D1Database, days: number, now: Date) {
-  const { today } = await ownerTime(db, now);
-  const tasks = (await findTasks(
-    db,
-    `deleted_at IS NULL AND status NOT IN ('done', 'cancelled')`,
-  )) as Found[];
+  const { today, timeZone } = await ownerTime(db, now);
+  // What is done today has taken its time. Two days back cover today in every time zone.
+  const [tasks, { results: hours }] = await Promise.all([
+    findTasks(
+      db,
+      `deleted_at IS NULL AND (status NOT IN ('done', 'cancelled') OR status = 'done' AND completed_at > ?)`,
+      new Date(now.getTime() - 2 * 86_400_000).toISOString(),
+    ),
+    db.prepare(`SELECT ${select(WORK_HOURS_COLUMNS)} FROM work_hours`).all<WorkHours>(),
+  ]);
   const plan = planDay(tasks, today);
   const show = (list: Task[]) => (list as Found[]).map(summary);
   const last = addDays(today, days - 1);
   const later = [...groupByDay(tasks.filter((task) => !isWaitingForOwner(task)))]
     .filter(([day]) => day > today && day <= last)
     .sort(([a], [b]) => (a < b ? -1 : 1));
+  const range = Array.from({ length: days }, (_, index) => addDays(today, index));
+  const loads = workload(tasks, hours, today, range, (moment) => localTime(moment, timeZone).day);
   return {
     today,
+    time: [...loads].map(([day, { workMinutes, plannedMinutes, unestimated }]) => ({
+      day,
+      workMinutes,
+      plannedMinutes,
+      freeMinutes: Math.max(0, workMinutes - plannedMinutes),
+      ...(unestimated > 0 ? { tasksWithoutDuration: unestimated } : {}),
+    })),
     waitingForOwner: show(plan.waiting),
     overdue: show(plan.overdue),
     planned: show(plan.today),

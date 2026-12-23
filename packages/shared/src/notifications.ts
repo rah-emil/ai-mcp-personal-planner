@@ -38,18 +38,34 @@ export interface TaskChange {
   statusChanged: boolean;
   /** The write added an entry to the task's log. */
   noted: boolean;
+  /** The write moved a task that was there before, see `isRescheduled`. */
+  rescheduled: boolean;
 }
+
+const SCHEDULE = [
+  'scheduledOn',
+  'scheduledTime',
+  'durationMinutes',
+  'dueOn',
+  'repeat',
+  'timesPerDay',
+] as const satisfies readonly (keyof Task)[];
+
+export const isRescheduled = (before: Task, after: Task): boolean =>
+  SCHEDULE.some((field) => before[field] !== after[field]);
 
 /**
  * Whether the owner should hear about a change right away. Work that has stopped
  * until the owner acts always notifies; other news only from medium priority up.
+ * A note that comes with a new date only explains the move, and one request can move many tasks.
  */
 export function notificationReason(change: TaskChange): NotificationReason | null {
-  const { task, by, created, statusChanged, noted } = change;
+  const { task, by, created, statusChanged } = change;
+  const news = change.noted && !change.rescheduled;
   if (by === 'user') return null;
-  if (isWaitingForOwner(task) && (created || statusChanged || noted)) {
+  if (isWaitingForOwner(task) && (created || statusChanged || news)) {
     return task.status === 'needs_input' ? 'decision' : 'review';
   }
   if (!NOTABLE.includes(task.priority)) return null;
-  return created ? 'new_task' : noted ? 'new_note' : null;
+  return created ? 'new_task' : news ? 'new_note' : null;
 }

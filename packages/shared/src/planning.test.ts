@@ -23,6 +23,7 @@ function task(overrides: Partial<Task> = {}): Task {
     income: 0,
     scheduledOn: null,
     scheduledTime: null,
+    durationMinutes: null,
     dueOn: null,
     urgent: null,
     important: null,

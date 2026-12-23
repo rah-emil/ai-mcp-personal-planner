@@ -6,3 +6,4 @@ export * from './project-key';
 export * from './usage';
 export * from './notifications';
 export * from './sync';
+export * from './workload';

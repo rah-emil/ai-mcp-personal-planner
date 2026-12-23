@@ -12,6 +12,9 @@ import { ProjectDot } from './project-dot';
 import { RepeatFields } from './repeat-fields';
 import { Chips, Choice, Divider, Section, type ChipOption } from './ui';
 
+/** Minutes to pick from; an agent can set any other number. */
+const DURATIONS = [15, 30, 60, 90, 120, 180, 240, 360, 420];
+
 export function TaskFields({
   draft,
   onChange,
@@ -115,6 +118,21 @@ export function TaskFields({
       </Section>
 
       <Section>
+        <Choice label={t.task.duration}>
+          <Chips
+            wrap
+            label={t.task.duration}
+            value={draft.durationMinutes}
+            onChange={(durationMinutes) => onChange({ durationMinutes })}
+            options={[
+              { value: null, label: t.task.noDuration },
+              ...[...new Set([...DURATIONS, draft.durationMinutes ?? DURATIONS[0]])]
+                .sort((a, b) => a - b)
+                .map((minutes) => ({ value: minutes, label: t.duration(minutes) })),
+            ]}
+          />
+        </Choice>
+        <Divider />
         <DateField
           label={t.task.scheduledOn}
           value={draft.scheduledOn}

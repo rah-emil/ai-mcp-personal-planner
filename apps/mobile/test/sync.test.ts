@@ -28,6 +28,7 @@ const draft = (values: Partial<TaskDraft> = {}): TaskDraft => ({
   income: 0,
   scheduledOn: null,
   scheduledTime: null,
+  durationMinutes: null,
   dueOn: null,
   repeat: null,
   timesPerDay: 1,
@@ -46,7 +47,7 @@ let during: (() => Promise<unknown>) | null;
 
 const exchange = async (request: SyncRequest): Promise<SyncResponse> => {
   requests.push(syncRequestSchema.parse(JSON.parse(JSON.stringify(request))));
-  const empty = { databaseId, rev: 0, more: true, projects: [], tasks: [], notes: [] };
+  const empty = { databaseId, rev: 0, more: true, projects: [], tasks: [], notes: [], workHours: [] };
   if (request.databaseId !== databaseId) return empty;
   await during?.();
   during = null;
@@ -203,5 +204,18 @@ describe('repeating tasks', () => {
     await change(next.id, { status: 'in_progress' });
     await change(id, { status: 'todo' });
     expect(await open()).toHaveLength(2);
+  });
+
+  it('sends the work window and takes what the server has', async () => {
+    await sync();
+    await write(() => repository.setWorkHours(db, 'SA', 120));
+    await write(() => repository.setWorkHours(db, 'SA', 180));
+    const sunday = { id: 'SU' as const, minutes: 60, updatedAt: '2026-01-10T10:00:00.000Z' };
+    answers = [{ rev: 5, workHours: [sunday] }];
+    await sync();
+    expect(last().workHours).toMatchObject([{ id: 'SA', minutes: 180 }]);
+    expect(await repository.listWorkHours(db)).toMatchObject([{ id: 'SA', minutes: 180 }, sunday]);
+    await sync();
+    expect(last().workHours).toEqual([]);
   });
 });

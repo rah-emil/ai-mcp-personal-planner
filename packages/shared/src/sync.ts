@@ -8,6 +8,7 @@ import {
   type Task,
   type TaskNote,
 } from './domain';
+import { workHoursSchema, type WorkHours } from './workload';
 
 /** Column of every field, the same in SQLite on the phone and in D1. */
 export const PROJECT_COLUMNS = {
@@ -31,6 +32,7 @@ export const TASK_COLUMNS = {
   income: 'income',
   scheduledOn: 'scheduled_on',
   scheduledTime: 'scheduled_time',
+  durationMinutes: 'duration_minutes',
   dueOn: 'due_on',
   repeat: 'repeat',
   timesPerDay: 'times_per_day',
@@ -55,6 +57,12 @@ export const NOTE_COLUMNS = {
   createdAt: 'created_at',
 } as const satisfies Record<keyof TaskNote, string>;
 
+export const WORK_HOURS_COLUMNS = {
+  id: 'id',
+  minutes: 'minutes',
+  updatedAt: 'updated_at',
+} as const satisfies Record<keyof WorkHours, string>;
+
 /** What the owner can change after creation. `updatedAt` travels with every change. */
 export const PROJECT_FIELDS = ['name', 'description', 'color', 'deletedAt'] as const;
 export const TASK_FIELDS = [
@@ -66,6 +74,7 @@ export const TASK_FIELDS = [
   'income',
   'scheduledOn',
   'scheduledTime',
+  'durationMinutes',
   'dueOn',
   'repeat',
   'timesPerDay',
@@ -101,10 +110,12 @@ export const syncRequestSchema = z
     tasks: z.array(z.object({ row: taskSchema, fields: z.array(z.enum(TASK_FIELDS)).nullable() })),
     /** Notes are only ever added. */
     notes: z.array(taskNoteSchema),
+    /** The newest one wins. An app from before the work window does not send any. */
+    workHours: z.array(workHoursSchema).default([]),
   })
   .refine(
-    ({ projects, tasks, notes }) =>
-      projects.length + tasks.length + notes.length <= SYNC_PUSH_LIMIT,
+    ({ projects, tasks, notes, workHours }) =>
+      projects.length + tasks.length + notes.length + workHours.length <= SYNC_PUSH_LIMIT,
     { message: `At most ${SYNC_PUSH_LIMIT} changes per request` },
   );
 export type SyncRequest = z.infer<typeof syncRequestSchema>;
@@ -122,4 +133,5 @@ export interface SyncResponse {
   projects: Project[];
   tasks: Task[];
   notes: TaskNote[];
+  workHours: WorkHours[];
 }

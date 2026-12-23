@@ -46,6 +46,7 @@ export default function RootLayout() {
               <Stack.Screen name="project/form" options={modal} />
               <Stack.Screen name="server" options={modal} />
               <Stack.Screen name="usage-mark" options={modal} />
+              <Stack.Screen name="work-hours" options={modal} />
             </Stack>
             <NotificationHandler />
           </PlannerProvider>
