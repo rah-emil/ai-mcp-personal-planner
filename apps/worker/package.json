@@ -13,6 +13,7 @@
     "deploy": "wrangler deploy -c wrangler.deploy.jsonc"
   },
   "dependencies": {
+    "@cloudflare/workers-oauth-provider": "^1.5.0",
     "@modelcontextprotocol/server": "^2.6.0",
     "@planner/shared": "workspace:*",
     "zod": "^4.6.7"

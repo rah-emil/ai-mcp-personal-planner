@@ -11,5 +11,7 @@
   // Reminders about tasks that wait for the owner.
   "triggers": { "crons": ["*/15 * * * *"] },
   "d1_databases": [{ "binding": "DB", "database_name": "planner", "database_id": "local" }],
+  // Who has signed in. No ID: the first deployment creates the storage.
+  "kv_namespaces": [{ "binding": "OAUTH_KV" }],
   "secrets": { "required": ["APP_TOKEN", "AGENT_TOKEN"] },
 }
