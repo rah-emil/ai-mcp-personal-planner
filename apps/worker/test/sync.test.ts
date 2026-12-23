@@ -28,6 +28,9 @@ const task = (values: Partial<Task> = {}): Task => ({
   income: 2,
   scheduledOn: null,
   dueOn: '2026-01-12',
+  repeat: null,
+  timesPerDay: 1,
+  timesDone: 0,
   urgent: true,
   important: null,
   origin: 'user',
@@ -75,6 +78,17 @@ describe('POST /v1/sync', () => {
     expect((await call('/v1/sync', APP, { body: { ...body, tasks: [wrong] } })).status).toBe(400);
     const origin = { row: task(), fields: ['origin'] };
     expect((await call('/v1/sync', APP, { body: { ...body, tasks: [origin] } })).status).toBe(400);
+  });
+
+  it('accepts an app from before repeating tasks and keeps how the task repeats', async () => {
+    const row = task();
+    const { repeat, timesPerDay, timesDone, ...old } = row;
+    await exchange({ tasks: [{ row: old as Task, fields: null }] });
+    await agentSets(row.id, "repeat = 'FREQ=DAILY', times_per_day = 3");
+    const edited = { ...old, title: 'New', updatedAt: T2 } as Task;
+    const { tasks } = await exchange({ tasks: [{ row: edited, fields: ['title'] }] });
+    expect(tasks).toMatchObject([{ title: 'New', repeat: 'FREQ=DAILY', timesPerDay: 3, timesDone }]);
+    expect([repeat, timesPerDay]).toEqual([null, 1]);
   });
 
   it('returns what was sent, once', async () => {

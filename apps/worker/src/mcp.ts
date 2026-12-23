@@ -1,4 +1,11 @@
-import { incomeSchema, isoDateSchema, prioritySchema, statusSchema, taskSchema } from '@planner/shared';
+import {
+  incomeSchema,
+  isoDateSchema,
+  MAX_TIMES_PER_DAY,
+  prioritySchema,
+  statusSchema,
+  taskSchema,
+} from '@planner/shared';
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import { env } from 'cloudflare:workers';
 import { z } from 'zod';
@@ -76,6 +83,15 @@ const INPUTS = {
       .describe('Money it brings: 4 on completion, 3 sales within weeks, 2 indirectly or in months, 1 remotely, 0 none or unclear'),
     scheduledOn: day.describe('Day to work on it, YYYY-MM-DD'),
     dueOn: day.describe('Deadline, YYYY-MM-DD'),
+    repeat: z
+      .string()
+      .max(200)
+      .nullable()
+      .optional()
+      .describe(
+        'RRULE, e.g. FREQ=DAILY or FREQ=WEEKLY;INTERVAL=2;BYDAY=FR or FREQ=MONTHLY;BYMONTHDAY=1. null stops it. done adds the next task by itself',
+      ),
+    timesPerDay: z.number().int().min(1).max(MAX_TIMES_PER_DAY).optional(),
     note: note.optional().describe('Added to the log. Required for needs_input and in_review'),
   }),
   note: z.object({ agent, id, body: note }),
