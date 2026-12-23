@@ -42,6 +42,8 @@ export const projectColorSchema = z.enum(PROJECT_COLORS);
 
 /** A calendar day in the owner's time zone, `YYYY-MM-DD`. Never a timestamp. */
 export const isoDateSchema = z.iso.date();
+/** A time of day in the owner's time zone, `HH:MM`. */
+export const isoTimeSchema = z.iso.time({ precision: -1 });
 /** A moment in UTC, `YYYY-MM-DDTHH:mm:ss.sssZ`. */
 export const isoDateTimeSchema = z.iso.datetime();
 
@@ -80,6 +82,8 @@ export const taskSchema = z.object({
   income: incomeSchema,
   /** The day the owner plans to work on it. */
   scheduledOn: isoDateSchema.nullable(),
+  /** When on that day; means nothing without it. An app from before times does not send it. */
+  scheduledTime: isoTimeSchema.nullable().default(null),
   /** The deadline. */
   dueOn: isoDateSchema.nullable(),
   /** How the task repeats, see `repeat.ts`. An app from before repeating tasks sends none of the three. */
@@ -128,6 +132,7 @@ export type TaskDraft = Pick<
   | 'priority'
   | 'income'
   | 'scheduledOn'
+  | 'scheduledTime'
   | 'dueOn'
   | 'repeat'
   | 'timesPerDay'

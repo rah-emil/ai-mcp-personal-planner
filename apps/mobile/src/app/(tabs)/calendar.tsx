@@ -118,7 +118,7 @@ export default function CalendarScreen() {
             title={format(day, { weekday: 'long', day: 'numeric', month: 'long' })}
             color={day === today ? theme.accent : undefined}>
             {tasks.length + upcoming.length > 0 ? (
-              <TaskList tasks={tasks} repeats={upcoming} />
+              <TaskList tasks={tasks} day={day} repeats={upcoming} />
             ) : (
               <Text variant="small" color={theme.textMuted} style={styles.free}>
                 {t.calendar.free}
@@ -185,7 +185,7 @@ function MonthGrid({
                   style={day === today && styles.strong}>
                   {Number(day.slice(8))}
                 </Text>
-                {/* One dot per task, up to three, most important first. Repeats to come are paler. */}
+                {/* One dot per task, up to three, in the order of the day. Repeats to come are paler. */}
                 <View style={styles.dots}>
                   {tasks.slice(0, 3).map((task, index) => (
                     <View

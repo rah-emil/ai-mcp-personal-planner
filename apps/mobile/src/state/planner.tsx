@@ -138,6 +138,7 @@ export function emptyDraft(values: Partial<TaskDraft> = {}): TaskDraft {
     priority: 'medium',
     income: 0,
     scheduledOn: null,
+    scheduledTime: null,
     dueOn: null,
     repeat: null,
     timesPerDay: 1,

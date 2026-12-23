@@ -33,7 +33,7 @@ export const en = {
     free: 'No tasks',
   },
   matrix: {
-    hint: 'High priority counts as important, a deadline within 2 days as urgent. You can override both in the task.',
+    hint: 'Only tasks with a date are here. High priority counts as important, a deadline within 2 days as urgent. You can override both in the task.',
     empty: 'Empty',
   },
   quadrants: {
@@ -149,6 +149,7 @@ export const en = {
     noIncome: 'No',
     incomeLevel: (level: number) => `Income: ${level} out of 4`,
     scheduledOn: 'Planned for',
+    scheduledTime: 'Time',
     dueOn: 'Deadline',
     urgent: 'Urgent',
     important: 'Important',
@@ -157,6 +158,7 @@ export const en = {
     no: 'No',
     setDate: 'Set',
     clearDate: 'Clear date',
+    clearTime: 'Clear time',
     notes: 'Log',
     notePlaceholder: 'Add an entry',
     you: 'You',

@@ -76,6 +76,11 @@ const MIGRATIONS = [
   ALTER TABLE tasks ADD COLUMN times_per_day INTEGER NOT NULL DEFAULT 1;
   ALTER TABLE tasks ADD COLUMN times_done INTEGER NOT NULL DEFAULT 0;
   `,
+  // Fetches everything once more: times that came before this version were not saved.
+  `
+  ALTER TABLE tasks ADD COLUMN scheduled_time TEXT;
+  UPDATE sync_state SET since = 0;
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<void> {

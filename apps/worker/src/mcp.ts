@@ -1,6 +1,7 @@
 import {
   incomeSchema,
   isoDateSchema,
+  isoTimeSchema,
   MAX_TIMES_PER_DAY,
   prioritySchema,
   statusSchema,
@@ -44,6 +45,11 @@ const day = z
   .refine((value) => isoDateSchema.safeParse(value).success, 'Use a real date, YYYY-MM-DD')
   .nullable()
   .optional();
+const time = z
+  .string()
+  .refine((value) => isoTimeSchema.safeParse(value).success, 'Use HH:MM, 24 hours')
+  .nullable()
+  .optional();
 const agent = z.string().trim().min(1).max(80).describe('Your name, e.g. claude-code or codex');
 const id = z.string().max(64);
 const note = z.string().trim().min(1).max(8000);
@@ -82,6 +88,9 @@ const INPUTS = {
       .optional()
       .describe('Money it brings: 4 on completion, 3 sales within weeks, 2 indirectly or in months, 1 remotely, 0 none or unclear'),
     scheduledOn: day.describe('Day to work on it, YYYY-MM-DD'),
+    scheduledTime: time.describe(
+      "Time on that day, HH:MM in the owner's time zone. Only if it matters when, e.g. a call",
+    ),
     dueOn: day.describe('Deadline, YYYY-MM-DD'),
     repeat: z
       .string()

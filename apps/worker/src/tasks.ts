@@ -81,6 +81,7 @@ const summary = (task: Found) =>
     priority: task.priority,
     income: task.income || null,
     scheduledOn: task.scheduledOn,
+    scheduledTime: task.scheduledOn && task.scheduledTime,
     dueOn: task.dueOn,
     repeat: task.repeat,
     ...(task.timesPerDay > 1 ? { timesPerDay: task.timesPerDay, timesDone: task.timesDone } : {}),
@@ -235,6 +236,7 @@ export interface TaskInput {
   priority?: Task['priority'];
   income?: Task['income'];
   scheduledOn?: string | null;
+  scheduledTime?: string | null;
   dueOn?: string | null;
   repeat?: string | null;
   timesPerDay?: number;
@@ -262,6 +264,7 @@ export async function writeTask(env: Env, input: TaskInput) {
     priority,
     income,
     scheduledOn,
+    scheduledTime: input.scheduledTime,
     dueOn,
     repeat,
     timesPerDay,
@@ -278,6 +281,13 @@ export async function writeTask(env: Env, input: TaskInput) {
   const align = (changed: Task) =>
     changed.repeat && changed.repeat !== existing?.repeat ? alignToRepeat(changed, today) : {};
 
+  /** A time belongs to the planned day and goes away with it. */
+  const timed = (changed: Task) => {
+    if (changed.scheduledOn) return {};
+    if (input.scheduledTime) throw new AgentError('`scheduledTime` needs `scheduledOn`.');
+    return { scheduledTime: null };
+  };
+
   let task: Task;
   const writes: D1PreparedStatement[] = [];
   if (existing) {
@@ -286,6 +296,7 @@ export async function writeTask(env: Env, input: TaskInput) {
       ...Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined)),
     };
     Object.assign(wanted, align(wanted), completion(wanted, existing.completedAt ?? now));
+    Object.assign(wanted, timed(wanted));
     const fields = (Object.keys(TASK_COLUMNS) as (keyof Task)[])
       .filter((field) => wanted[field] !== existing[field])
       .map((field) => [field, wanted[field]] as const);
@@ -309,6 +320,7 @@ export async function writeTask(env: Env, input: TaskInput) {
       priority: priority ?? 'medium',
       income: income ?? 0,
       scheduledOn: scheduledOn ?? null,
+      scheduledTime: input.scheduledTime ?? null,
       dueOn: dueOn ?? null,
       repeat: repeat ?? null,
       timesPerDay: timesPerDay ?? 1,
@@ -324,6 +336,7 @@ export async function writeTask(env: Env, input: TaskInput) {
       deletedAt: null,
     };
     Object.assign(task, align(task), completion(task, now));
+    Object.assign(task, timed(task));
     writes.push(insertTask(db, task));
   }
 

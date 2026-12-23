@@ -1,32 +1,80 @@
-import { dayToLocalDate, localDay } from '@planner/shared';
+import { clockToLocalDate, dayToLocalDate, localClock, localDay } from '@planner/shared';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
-import { formatDay, useI18n } from '@/i18n';
+import { formatDay, formatTime, useI18n } from '@/i18n';
 import { usePlanner } from '@/state/planner';
 import { space, useTheme } from '@/theme';
 
 import { Icon } from './icon';
 import { Text } from './ui';
 
-export function DateField({
-  label,
-  value,
-  onChange,
-}: {
+interface FieldProps {
   label: string;
   value: string | null;
   onChange: (value: string | null) => void;
+}
+
+export function DateField(props: FieldProps) {
+  const { t, locale } = useI18n();
+  const { today } = usePlanner();
+  return (
+    <PickerField
+      {...props}
+      mode="date"
+      initial={today}
+      clearLabel={t.task.clearDate}
+      toDate={dayToLocalDate}
+      fromDate={localDay}
+      format={(day) => formatDay(dayToLocalDate(day), locale, { dateStyle: 'medium' })}
+    />
+  );
+}
+
+export function TimeField(props: FieldProps) {
+  const { t, locale } = useI18n();
+  // The next full hour; late in the evening it is still the same day.
+  const hour = Math.min(new Date().getHours() + 1, 23);
+  return (
+    <PickerField
+      {...props}
+      mode="time"
+      initial={`${String(hour).padStart(2, '0')}:00`}
+      clearLabel={t.task.clearTime}
+      toDate={clockToLocalDate}
+      fromDate={localClock}
+      format={(time) => formatTime(time, locale)}
+    />
+  );
+}
+
+function PickerField({
+  label,
+  value,
+  onChange,
+  mode,
+  initial,
+  clearLabel,
+  toDate,
+  fromDate,
+  format,
+}: FieldProps & {
+  mode: 'date' | 'time';
+  /** What the field starts with when it is empty. */
+  initial: string;
+  clearLabel: string;
+  toDate: (value: string) => Date;
+  fromDate: (date: Date) => string;
+  format: (value: string) => string;
 }) {
   const theme = useTheme();
   const { t, locale } = useI18n();
-  const { today } = usePlanner();
 
   const openAndroidPicker = () =>
     DateTimePickerAndroid.open({
-      mode: 'date',
-      value: dayToLocalDate(value ?? today),
-      onValueChange: (_event, date) => onChange(localDay(date)),
+      mode,
+      value: toDate(value ?? initial),
+      onValueChange: (_event, date) => onChange(fromDate(date)),
     });
 
   return (
@@ -34,30 +82,26 @@ export function DateField({
       <Text style={styles.label}>{label}</Text>
       {value && Platform.OS === 'ios' ? (
         <DateTimePicker
-          mode="date"
+          mode={mode}
           display="compact"
           locale={locale}
           accentColor={theme.accent}
-          value={dayToLocalDate(value)}
-          onValueChange={(_event, date) => onChange(localDay(date))}
+          value={toDate(value)}
+          onValueChange={(_event, date) => onChange(fromDate(date))}
         />
       ) : (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${label}: ${value ?? t.task.setDate}`}
-          onPress={Platform.OS === 'ios' ? () => onChange(today) : openAndroidPicker}
+          accessibilityLabel={`${label}: ${value ? format(value) : t.task.setDate}`}
+          onPress={Platform.OS === 'ios' ? () => onChange(initial) : openAndroidPicker}
           style={styles.action}>
-          <Text color={theme.accent}>
-            {value
-              ? formatDay(dayToLocalDate(value), locale, { dateStyle: 'medium' })
-              : t.task.setDate}
-          </Text>
+          <Text color={theme.accent}>{value ? format(value) : t.task.setDate}</Text>
         </Pressable>
       )}
       {value ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${label}: ${t.task.clearDate}`}
+          accessibilityLabel={`${label}: ${clearLabel}`}
           hitSlop={8}
           onPress={() => onChange(null)}
           style={styles.clear}>

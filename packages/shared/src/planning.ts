@@ -24,6 +24,14 @@ export function calendarDay(task: Dated): string | null {
   return task.scheduledOn ?? task.dueOn;
 }
 
+/** The time a task is planned for on this day, if any. */
+export function timeOn(
+  task: Pick<Task, 'scheduledOn' | 'scheduledTime'>,
+  day: string,
+): string | null {
+  return task.scheduledOn === day ? task.scheduledTime : null;
+}
+
 /** Without a manual choice: high and highest priority are important. */
 export function isImportant(task: Pick<Task, 'important' | 'priority'>): boolean {
   return task.important ?? (task.priority === 'highest' || task.priority === 'high');
@@ -55,6 +63,18 @@ export function compareTasks(a: Task, b: Task): number {
   if (a.createdAt === b.createdAt) return 0;
   return a.createdAt < b.createdAt ? -1 : 1;
 }
+
+/** Tasks with a time first, in its order. The rest keep the order they have. */
+export const compareTimes = (day: string) => (a: Task, b: Task): number => {
+  const timeA = timeOn(a, day) ?? '24:00';
+  const timeB = timeOn(b, day) ?? '24:00';
+  if (timeA === timeB) return 0;
+  return timeA < timeB ? -1 : 1;
+};
+
+/** The order of a day: by time, then as everywhere else. */
+export const compareOnDay = (day: string) => (a: Task, b: Task): number =>
+  compareTimes(day)(a, b) || compareTasks(a, b);
 
 export interface DayPlan {
   /** Everything that waits for the owner, whatever its dates. */
@@ -88,7 +108,7 @@ export function planDay(tasks: readonly Task[], today: string): DayPlan {
   }
   plan.waiting.sort(compareTasks);
   plan.overdue.sort(compareTasks);
-  plan.today.sort(compareTasks);
+  plan.today.sort(compareOnDay(today));
   plan.undated.sort(compareTasks);
   plan.completed.sort(compareTasks);
   return plan;
@@ -104,11 +124,11 @@ export function groupByDay(tasks: readonly Task[]): Map<string, Task[]> {
     if (list) list.push(task);
     else days.set(day, [task]);
   }
-  for (const list of days.values()) list.sort(compareTasks);
+  for (const [day, list] of days) list.sort(compareOnDay(day));
   return days;
 }
 
-/** On which days from `from` to `to` open tasks will come up again, each day already sorted. */
+/** Open tasks as they will come up again from `from` to `to`, each day already sorted. */
 export function repeatsByDay(
   tasks: readonly Task[],
   today: string,
@@ -116,15 +136,19 @@ export function repeatsByDay(
   to: string,
 ): Map<string, Task[]> {
   const days = new Map<string, Task[]>();
-  for (const task of tasks.filter(isOpen).sort(compareTasks)) {
+  for (const task of tasks.filter(isOpen)) {
     for (const day of upcomingDays(task, today, from, to)) {
-      days.set(day, [...(days.get(day) ?? []), task]);
+      const repeat = { ...task, scheduledOn: task.scheduledOn && day };
+      days.set(day, [...(days.get(day) ?? []), repeat]);
     }
   }
+  for (const [day, list] of days) list.sort(compareOnDay(day));
   return days;
 }
 
 /**
+ * Only tasks that are on the calendar: those without a date are not planned yet.
+ *
  * Income leads inside a quadrant: the quadrant already accounts for importance
  * and urgency, so what is left to decide is which of its tasks pays off sooner.
  */
@@ -134,7 +158,7 @@ export function groupByQuadrant(
 ): Record<Quadrant, Task[]> {
   const groups: Record<Quadrant, Task[]> = { do: [], schedule: [], delegate: [], drop: [] };
   for (const task of tasks) {
-    if (isOpen(task)) groups[quadrantOf(task, today)].push(task);
+    if (isOpen(task) && calendarDay(task) !== null) groups[quadrantOf(task, today)].push(task);
   }
   for (const quadrant of QUADRANTS) {
     groups[quadrant].sort((a, b) => b.income - a.income || compareTasks(a, b));

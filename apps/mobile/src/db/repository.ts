@@ -57,6 +57,7 @@ const cleanTask = (draft: TaskDraft): TaskDraft => ({
   priority: draft.priority,
   income: draft.income,
   scheduledOn: draft.scheduledOn,
+  scheduledTime: draft.scheduledOn && draft.scheduledTime,
   dueOn: draft.dueOn,
   repeat: draft.repeat,
   timesPerDay: draft.timesPerDay,

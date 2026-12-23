@@ -12,7 +12,7 @@ It is self-hosted and designed to run entirely on the Cloudflare free plan. You 
 - **Today**: carried over, planned, undated and completed tasks
 - **Calendar**: week list and month grid
 - **Repeating tasks**: daily, on weekdays, on chosen days every N weeks, or monthly, also several times a day with a counter such as `2 of 3`
-- **Eisenhower matrix**: quadrants follow priority and deadline, with manual overrides
+- **Eisenhower matrix**: every task with a date; quadrants follow priority and deadline, with manual overrides
 - **Income rating**: `$` to `$$$$` shows how close a task brings you to income, and sorts tasks inside a quadrant
 - **Projects**: a project filter on every view
 - Jira-style priorities, statuses, task context and a log on every task

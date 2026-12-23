@@ -5,7 +5,7 @@ import { useI18n } from '@/i18n';
 import { usePlanner } from '@/state/planner';
 import { space, useTheme } from '@/theme';
 
-import { DateField } from './date-field';
+import { DateField, TimeField } from './date-field';
 import { PriorityIcon } from './icon';
 import { incomeSymbols } from './income-label';
 import { ProjectDot } from './project-dot';
@@ -118,9 +118,21 @@ export function TaskFields({
         <DateField
           label={t.task.scheduledOn}
           value={draft.scheduledOn}
-          onChange={(scheduledOn) => onChange({ scheduledOn })}
+          onChange={(scheduledOn) =>
+            onChange(scheduledOn ? { scheduledOn } : { scheduledOn, scheduledTime: null })
+          }
         />
         <Divider />
+        {draft.scheduledOn ? (
+          <>
+            <TimeField
+              label={t.task.scheduledTime}
+              value={draft.scheduledTime}
+              onChange={(scheduledTime) => onChange({ scheduledTime })}
+            />
+            <Divider />
+          </>
+        ) : null}
         <DateField
           label={t.task.dueOn}
           value={draft.dueOn}

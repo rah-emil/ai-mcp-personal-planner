@@ -37,17 +37,17 @@ export default function TodayScreen() {
       ) : null}
       {plan.waiting.length > 0 ? (
         <Section title={t.today.waiting} color={theme.status.needs_input}>
-          <TaskList tasks={plan.waiting} />
+          <TaskList tasks={plan.waiting} day={today} />
         </Section>
       ) : null}
       {plan.overdue.length > 0 ? (
         <Section title={t.today.overdue} color={theme.danger}>
-          <TaskList tasks={plan.overdue} />
+          <TaskList tasks={plan.overdue} day={today} />
         </Section>
       ) : null}
       {plan.today.length > 0 ? (
         <Section title={t.today.today}>
-          <TaskList tasks={plan.today} />
+          <TaskList tasks={plan.today} day={today} />
         </Section>
       ) : null}
       {!firstRun && plan.today.length + plan.overdue.length + plan.waiting.length === 0 ? (
@@ -55,12 +55,12 @@ export default function TodayScreen() {
       ) : null}
       {plan.undated.length > 0 ? (
         <Section title={t.today.undated}>
-          <TaskList tasks={plan.undated} />
+          <TaskList tasks={plan.undated} day={today} />
         </Section>
       ) : null}
       {plan.completed.length > 0 ? (
         <Section title={t.today.completed}>
-          <TaskList tasks={plan.completed} />
+          <TaskList tasks={plan.completed} day={today} />
         </Section>
       ) : null}
     </TabScreen>
