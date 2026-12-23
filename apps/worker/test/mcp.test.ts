@@ -32,7 +32,7 @@ const phone = async (changes: object = {}): Promise<SyncResponse> => {
 
 beforeAll(migrate);
 beforeEach(async () => {
-  await clear('owner_requests', 'task_notes', 'tasks', 'projects', 'devices', 'work_hours');
+  await clear('owner_requests', 'task_notes', 'tasks', 'projects', 'devices', 'work_hours', 'holidays');
   pushes = [];
   vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
     pushes.push(JSON.parse(String(init.body)).aps.alert);
@@ -265,6 +265,43 @@ describe('tasks', () => {
     expect(await tool('get_task', { id: big.id })).toMatchObject({ durationMinutes: 400 });
     await add({ id: big.id, durationMinutes: null });
     expect(await tool('get_task', { id: big.id })).not.toHaveProperty('durationMinutes');
+  });
+
+  it('shows public holidays and warns about work on them', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-23T10:00:00Z') });
+    const updatedAt = '2026-12-23T09:00:00.000Z';
+    const days = [
+      { day: '2026-12-24', name: 'Christmas Eve' },
+      { day: '2026-12-25', name: 'Christmas Day' },
+    ];
+    await phone({
+      holidays: [{ id: '2026', country: 'CY', days, updatedAt }],
+      // The owner has decided to work on Christmas Eve.
+      workHours: [{ id: '2026-12-24', minutes: 120, updatedAt }],
+    });
+    expect((await tool('get_agenda', { days: 3 })).time).toEqual([
+      { day: '2026-12-23', workMinutes: 420, plannedMinutes: 0, freeMinutes: 420 },
+      {
+        day: '2026-12-24',
+        holiday: 'Christmas Eve',
+        workMinutes: 120,
+        plannedMinutes: 0,
+        freeMinutes: 120,
+      },
+      {
+        day: '2026-12-25',
+        holiday: 'Christmas Day',
+        workMinutes: 0,
+        plannedMinutes: 0,
+        freeMinutes: 0,
+      },
+    ]);
+    const task = await add({ title: 'Report', scheduledOn: '2026-12-25' });
+    expect(task).toMatchObject({ result: 'created', warning: expect.stringContaining('Christmas Day') });
+    expect(await tool('get_task', { id: task.id })).toMatchObject({ scheduledOn: '2026-12-25' });
+    // Only when the day changes, and not where the owner has hours.
+    expect(await add({ id: task.id, priority: 'high' })).not.toHaveProperty('warning');
+    expect(await add({ id: task.id, scheduledOn: '2026-12-24' })).not.toHaveProperty('warning');
   });
 
   it('repeats a task: one open at a time, on the days of its rule', async () => {

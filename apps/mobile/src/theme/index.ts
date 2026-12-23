@@ -12,6 +12,7 @@ const light = {
   onAccent: '#FFFFFF',
   danger: '#C2301E',
   income: '#24733A',
+  holiday: '#A8326F',
   priority: {
     highest: '#C2301E',
     high: '#C9620F',
@@ -56,6 +57,7 @@ const dark: Theme = {
   onAccent: '#10142A',
   danger: '#FF8474',
   income: '#79C97F',
+  holiday: '#F383B2',
   priority: {
     highest: '#FF8474',
     high: '#FFA35C',

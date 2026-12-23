@@ -30,6 +30,16 @@ export const en = {
     unestimated: (count: number) => `No time estimate: ${count}`,
     hint: 'How much time a day you have for tasks. Agents use it to choose a day for a task.',
   },
+  holidays: {
+    title: 'Public holidays',
+    country: 'Country',
+    off: 'Not chosen',
+    none: 'No holidays',
+    search: 'Find a country',
+    hint: 'On public holidays the work window is 0, and agents plan no work. You can still change the window of any day. Data: date.nager.at.',
+    notFound: 'This country is not on the list',
+    failed: 'Could not load the holidays. Check your connection and try again.',
+  },
   today: {
     waiting: 'Waiting for you',
     overdue: 'Carried over',

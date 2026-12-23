@@ -37,6 +37,7 @@ export async function syncDatabase(
     tasks: new Map<string, Tables['tasks']>(),
     task_notes: new Map<string, Tables['task_notes']>(),
     work_hours: new Map<string, Tables['work_hours']>(),
+    holidays: new Map<string, Tables['holidays']>(),
   };
 
   for (;;) {
@@ -68,6 +69,7 @@ export async function syncDatabase(
     for (const row of response.tasks) received.tasks.set(row.id, row);
     for (const row of response.notes) received.task_notes.set(row.id, row);
     for (const row of response.workHours) received.work_hours.set(row.id, row);
+    for (const row of response.holidays) received.holidays.set(row.id, row);
     since = response.rev;
     if (complete && !response.more) break;
   }
@@ -89,6 +91,7 @@ export async function syncDatabase(
     await save('tasks', received.tasks);
     await save('task_notes', received.task_notes);
     await save('work_hours', received.work_hours);
+    await save('holidays', received.holidays);
     await db.runAsync('UPDATE sync_state SET since = ?', since);
   });
   return Object.values(received).some((rows) => rows.size > 0);
@@ -99,6 +102,7 @@ const noChanges = (): Omit<SyncRequest, 'databaseId' | 'since'> => ({
   tasks: [],
   notes: [],
   workHours: [],
+  holidays: [],
 });
 
 /** The next part of the outbox, with the rows as they are now. */
@@ -119,6 +123,8 @@ async function collect(db: SQLiteDatabase) {
       changes.tasks.push({ row: row as Tables['tasks'], fields });
     } else if (entry.table === 'task_notes') {
       changes.notes.push(row as Tables['task_notes']);
+    } else if (entry.table === 'holidays') {
+      changes.holidays.push(row as Tables['holidays']);
     } else {
       changes.workHours.push(row as Tables['work_hours']);
     }
@@ -135,6 +141,7 @@ async function startOver(db: SQLiteDatabase, databaseId: string) {
     task_notes: `SELECT id FROM task_notes
       WHERE task_id IN (SELECT id FROM tasks WHERE deleted_at IS NULL)`,
     work_hours: 'SELECT id FROM work_hours',
+    holidays: 'SELECT id FROM holidays',
   };
   for (const [table, rows] of Object.entries(live)) {
     await db.runAsync(

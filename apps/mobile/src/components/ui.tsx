@@ -33,12 +33,15 @@ export function Text({
 export function Section({
   title,
   aside,
+  note,
   color,
   children,
 }: {
   title?: string;
   /** At the end of the line with the title. */
   aside?: ReactNode;
+  /** Below the title. */
+  note?: ReactNode;
   color?: string;
   children: ReactNode;
 }) {
@@ -57,6 +60,7 @@ export function Section({
           {aside}
         </View>
       ) : null}
+      {note ? <View style={styles.sectionNote}>{note}</View> : null}
       <View style={[styles.surface, { backgroundColor: theme.surface }]}>{children}</View>
     </View>
   );
@@ -262,6 +266,7 @@ export function EmptyState({
 const styles = StyleSheet.create({
   section: { paddingHorizontal: space.l, gap: space.s },
   sectionHeader: { flexDirection: 'row', gap: space.m, paddingHorizontal: space.xs },
+  sectionNote: { paddingHorizontal: space.xs },
   sectionTitle: { flex: 1, fontWeight: '600' },
   surface: { borderRadius: radius.m, borderCurve: 'continuous', overflow: 'hidden' },
   divider: { height: StyleSheet.hairlineWidth, marginLeft: space.l },

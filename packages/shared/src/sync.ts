@@ -8,6 +8,7 @@ import {
   type Task,
   type TaskNote,
 } from './domain';
+import { holidayYearSchema, type HolidayYear } from './holidays';
 import { workHoursSchema, type WorkHours } from './workload';
 
 /** Column of every field, the same in SQLite on the phone and in D1. */
@@ -63,6 +64,13 @@ export const WORK_HOURS_COLUMNS = {
   updatedAt: 'updated_at',
 } as const satisfies Record<keyof WorkHours, string>;
 
+export const HOLIDAY_COLUMNS = {
+  id: 'id',
+  country: 'country',
+  days: 'days',
+  updatedAt: 'updated_at',
+} as const satisfies Record<keyof HolidayYear, string>;
+
 /** What the owner can change after creation. `updatedAt` travels with every change. */
 export const PROJECT_FIELDS = ['name', 'description', 'color', 'deletedAt'] as const;
 export const TASK_FIELDS = [
@@ -112,10 +120,13 @@ export const syncRequestSchema = z
     notes: z.array(taskNoteSchema),
     /** The newest one wins. An app from before the work window does not send any. */
     workHours: z.array(workHoursSchema).default([]),
+    /** The same goes for holidays. */
+    holidays: z.array(holidayYearSchema).default([]),
   })
   .refine(
-    ({ projects, tasks, notes, workHours }) =>
-      projects.length + tasks.length + notes.length + workHours.length <= SYNC_PUSH_LIMIT,
+    ({ projects, tasks, notes, workHours, holidays }) =>
+      projects.length + tasks.length + notes.length + workHours.length + holidays.length <=
+      SYNC_PUSH_LIMIT,
     { message: `At most ${SYNC_PUSH_LIMIT} changes per request` },
   );
 export type SyncRequest = z.infer<typeof syncRequestSchema>;
@@ -134,4 +145,5 @@ export interface SyncResponse {
   tasks: Task[];
   notes: TaskNote[];
   workHours: WorkHours[];
+  holidays: HolidayYear[];
 }

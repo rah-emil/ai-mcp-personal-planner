@@ -47,6 +47,7 @@ export default function RootLayout() {
               <Stack.Screen name="server" options={modal} />
               <Stack.Screen name="usage-mark" options={modal} />
               <Stack.Screen name="work-hours" options={modal} />
+              <Stack.Screen name="holidays" options={{ presentation: 'modal' }} />
             </Stack>
             <NotificationHandler />
           </PlannerProvider>

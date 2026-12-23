@@ -5,9 +5,9 @@ import { useTheme } from '@/theme';
 
 const icons = {
   add: { ios: 'plus', android: 'add', web: 'add' },
-  agent: { ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' },
   check: { ios: 'checkmark', android: 'check', web: 'check' },
   close: { ios: 'xmark.circle.fill', android: 'cancel', web: 'cancel' },
+  holiday: { ios: 'star.fill', android: 'star', web: 'star' },
   next: { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' },
   previous: { ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' },
   remove: { ios: 'minus', android: 'remove', web: 'remove' },

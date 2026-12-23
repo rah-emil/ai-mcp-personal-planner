@@ -40,6 +40,7 @@ needs_input and in_review notify the owner at once, so do not use them for progr
 
 Time
 - The owner has a limited number of hours a day. Before you set scheduledOn, call get_agenda with days and take a day before the deadline whose freeMinutes fit the task. If none fits, ask the owner what to move.
+- A day with holiday is a public holiday: plan no work on it unless the owner asks.
 - durationMinutes is the owner's own time, not yours.
 - Moving a task needs no note, unless the reason matters later.
 
@@ -192,7 +193,7 @@ function createServer() {
   server.registerTool(
     'get_agenda',
     {
-      description: "The owner's plan from today on, free time by day, and what waits for the owner",
+      description: "The owner's plan from today on, free time and public holidays by day, and what waits for the owner",
       inputSchema: INPUTS.agenda,
       annotations: READ,
     },

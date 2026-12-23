@@ -115,7 +115,6 @@ function TaskRow({ task, day }: { task: Task; day?: string }) {
           project?.name,
           due,
           repeatLabel(task),
-          task.origin === 'agent' ? t.task.fromAgent : null,
         ]
           .filter(Boolean)
           .join(', ')}
@@ -157,7 +156,6 @@ function TaskRow({ task, day }: { task: Task; day?: string }) {
             <RepeatLabel task={task} />
           </View>
         </View>
-        {task.origin === 'agent' ? <Icon name="agent" color={theme.textMuted} size={14} /> : null}
         <PriorityIcon priority={task.priority} />
       </Pressable>
     </View>

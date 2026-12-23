@@ -67,7 +67,7 @@ const agentSets = (id: string, set: string) =>
 
 beforeAll(migrate);
 beforeEach(async () => {
-  await clear('task_notes', 'tasks', 'projects', 'work_hours');
+  await clear('task_notes', 'tasks', 'projects', 'work_hours', 'holidays');
   ({ databaseId } = await exchange({ databaseId: null }));
 });
 
@@ -153,7 +153,7 @@ describe('POST /v1/sync', () => {
       since: 7,
       tasks: [{ row: task(), fields: null }],
     });
-    expect(answer).toEqual({ databaseId, rev: 0, more: true, projects: [], tasks: [], notes: [], workHours: [] });
+    expect(answer).toEqual({ databaseId, rev: 0, more: true, projects: [], tasks: [], notes: [], workHours: [], holidays: [] });
     expect((await exchange()).tasks).toEqual([]);
   });
 
@@ -194,6 +194,20 @@ describe('POST /v1/sync', () => {
     const body = { databaseId, since: 0, projects: [], tasks: [], notes: [] };
     const wrong = { ...day, id: 'someday' };
     expect((await call('/v1/sync', APP, { body: { ...body, workHours: [wrong] } })).status).toBe(400);
+  });
+
+  it('keeps the newest holidays of a year', async () => {
+    const days = [{ day: '2026-12-25', name: 'Christmas Day' }];
+    const year = { id: '2026', country: 'CY', days, updatedAt: T2 };
+    const { rev, holidays } = await exchange({ holidays: [year] });
+    expect(holidays).toEqual([year]);
+    await exchange({ holidays: [{ ...year, country: 'GR', days: [], updatedAt: T1 }] });
+    expect((await exchange()).holidays).toEqual([year]);
+    const off = { ...year, country: null, days: [], updatedAt: '2026-01-10T12:00:00.000Z' };
+    expect((await exchange({ since: rev, holidays: [off] })).holidays).toEqual([off]);
+    const body = { databaseId, since: 0, projects: [], tasks: [], notes: [] };
+    const wrong = { ...year, country: 'Cyprus' };
+    expect((await call('/v1/sync', APP, { body: { ...body, holidays: [wrong] } })).status).toBe(400);
   });
 
   it('splits a long answer into pages without losing rows', async () => {

@@ -1,10 +1,13 @@
 import {
   completion,
+  holidayCountry,
   isUntouched,
   localDay,
   nextTask,
   nextTaskId,
   projectKey,
+  type Holiday,
+  type HolidayYear,
   type Project,
   type ProjectColor,
   type Task,
@@ -39,6 +42,29 @@ export const setWorkHours = (
   id: WorkHours['id'],
   minutes: number | null,
 ): Promise<void> => insertRow(db, 'work_hours', { id, minutes, updatedAt: now() });
+
+export const listHolidayYears = (db: SQLiteDatabase): Promise<HolidayYear[]> =>
+  selectRows(db, 'holidays', 'true');
+
+/** Replaces the holidays of these years; no country turns them off. */
+export async function setHolidays(
+  db: SQLiteDatabase,
+  country: string | null,
+  years: Record<string, Holiday[]>,
+): Promise<void> {
+  for (const [id, days] of Object.entries(years)) {
+    await insertRow(db, 'holidays', { id, country, days, updatedAt: now() });
+  }
+}
+
+/** The same for a download in the background: the owner may have chosen another country meanwhile. */
+export async function refreshHolidays(
+  db: SQLiteDatabase,
+  country: string,
+  years: Record<string, Holiday[]>,
+): Promise<void> {
+  if (holidayCountry(await listHolidayYears(db)) === country) await setHolidays(db, country, years);
+}
 
 export interface ProjectDraft {
   name: string;

@@ -5,6 +5,8 @@ import {
   completion,
   formatRepeat,
   groupByDay,
+  HOLIDAY_COLUMNS,
+  holidaysByDay,
   isOpen,
   isRescheduled,
   isWaitingForOwner,
@@ -21,6 +23,7 @@ import {
   TASK_COLUMNS,
   WORK_HOURS_COLUMNS,
   workload,
+  workMinutes,
   type Project,
   type Status,
   type Task,
@@ -30,7 +33,7 @@ import {
 
 import { listDevices } from './apns';
 import { notifyTaskChange } from './notifications';
-import { NEXT_REV, REV, select, toTask, type TaskRow } from './sync';
+import { NEXT_REV, REV, select, toHolidayYear, toTask, type HolidayRow, type TaskRow } from './sync';
 
 /**
  * What agents can do with tasks. Nothing is deleted here, and what the owner
@@ -419,7 +422,13 @@ export async function writeTask(env: Env, input: TaskInput) {
     console.error(error);
     return null;
   });
-  return { ...result, result: existing ? 'updated' : 'created', ownerNotified: notified !== null };
+  const moved = isOpen(task) && task.scheduledOn !== (existing?.scheduledOn ?? null);
+  return {
+    ...result,
+    result: existing ? 'updated' : 'created',
+    ownerNotified: notified !== null,
+    ...(moved ? await holidayWarning(db, task.scheduledOn) : {}),
+  };
 }
 
 const insertTask = (db: D1Database, task: Task, conflict = '') => {
@@ -438,6 +447,25 @@ function readRepeat(rule: string, start: string): string {
   throw new AgentError(
     `Unknown \`repeat\` "${rule}". Use FREQ=DAILY, FREQ=WEEKLY;BYDAY=MO,FR or FREQ=MONTHLY;BYMONTHDAY=31, and INTERVAL if needed. Other parts are not supported.`,
   );
+}
+
+async function workCalendar(db: D1Database) {
+  const [hours, years] = await Promise.all([
+    db.prepare(`SELECT ${select(WORK_HOURS_COLUMNS)} FROM work_hours`).all<WorkHours>(),
+    db.prepare(`SELECT ${select(HOLIDAY_COLUMNS)} FROM holidays`).all<HolidayRow>(),
+  ]);
+  return { hours: hours.results, holidays: holidaysByDay(years.results.map(toHolidayYear)) };
+}
+
+/** Agents do not always look at the agenda first. The owner decides, so the task stays where it is. */
+async function holidayWarning(db: D1Database, day: string | null) {
+  if (!day) return {};
+  const { hours, holidays } = await workCalendar(db);
+  const name = holidays.get(day);
+  if (!name || workMinutes(hours, holidays, day) > 0) return {};
+  return {
+    warning: `${day} is a public holiday (${name}). Move work to a working day, unless the owner asked for this day.`,
+  };
 }
 
 /** The day it is for the owner, by the phone used last. */
@@ -489,13 +517,13 @@ async function findExisting(
 export async function agenda(db: D1Database, days: number, now: Date) {
   const { today, timeZone } = await ownerTime(db, now);
   // What is done today has taken its time. Two days back cover today in every time zone.
-  const [tasks, { results: hours }] = await Promise.all([
+  const [tasks, { hours, holidays }] = await Promise.all([
     findTasks(
       db,
       `deleted_at IS NULL AND (status NOT IN ('done', 'cancelled') OR status = 'done' AND completed_at > ?)`,
       new Date(now.getTime() - 2 * 86_400_000).toISOString(),
     ),
-    db.prepare(`SELECT ${select(WORK_HOURS_COLUMNS)} FROM work_hours`).all<WorkHours>(),
+    workCalendar(db),
   ]);
   const plan = planDay(tasks, today);
   const show = (list: Task[]) => (list as Found[]).map(summary);
@@ -504,11 +532,19 @@ export async function agenda(db: D1Database, days: number, now: Date) {
     .filter(([day]) => day > today && day <= last)
     .sort(([a], [b]) => (a < b ? -1 : 1));
   const range = Array.from({ length: days }, (_, index) => addDays(today, index));
-  const loads = workload(tasks, hours, today, range, (moment) => localTime(moment, timeZone).day);
+  const loads = workload(
+    tasks,
+    hours,
+    holidays,
+    today,
+    range,
+    (moment) => localTime(moment, timeZone).day,
+  );
   return {
     today,
     time: [...loads].map(([day, { workMinutes, plannedMinutes, unestimated }]) => ({
       day,
+      ...(holidays.has(day) ? { holiday: holidays.get(day) } : {}),
       workMinutes,
       plannedMinutes,
       freeMinutes: Math.max(0, workMinutes - plannedMinutes),
