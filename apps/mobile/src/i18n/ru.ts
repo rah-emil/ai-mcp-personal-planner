@@ -34,6 +34,7 @@ export const ru: Strings = {
     usualWeek: 'Обычная неделя',
     load: (planned, total) => `${planned} из ${total}`,
     dayOff: 'Выходной',
+    period: 'Нагрузка',
     unestimated: (count) => `Без оценки времени: ${count}`,
     hint: 'Сколько времени в день у вас есть на задачи. По нему агенты выбирают, на какой день поставить задачу.',
   },

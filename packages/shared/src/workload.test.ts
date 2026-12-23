@@ -74,8 +74,9 @@ describe('workload', () => {
     expect(Object.values(planned([late]))).toEqual([15, 15, 15, 15, 15]);
   });
 
-  it('says how many tasks have no estimate', () => {
-    const load = workload([task({ dueOn: TODAY, durationMinutes: null })], [], TODAY, [TODAY]);
-    expect(load.get(TODAY)).toEqual({ workMinutes: 420, plannedMinutes: 0, unestimated: 1 });
+  it('names the tasks without an estimate', () => {
+    const unknown = task({ dueOn: TODAY, durationMinutes: null });
+    const load = workload([unknown], [], TODAY, [TODAY]);
+    expect(load.get(TODAY)).toEqual({ workMinutes: 420, plannedMinutes: 0, unestimated: [unknown] });
   });
 });

@@ -512,7 +512,7 @@ export async function agenda(db: D1Database, days: number, now: Date) {
       workMinutes,
       plannedMinutes,
       freeMinutes: Math.max(0, workMinutes - plannedMinutes),
-      ...(unestimated > 0 ? { tasksWithoutDuration: unestimated } : {}),
+      ...(unestimated.length > 0 ? { tasksWithoutDuration: unestimated.length } : {}),
     })),
     waitingForOwner: show(plan.waiting),
     overdue: show(plan.overdue),
