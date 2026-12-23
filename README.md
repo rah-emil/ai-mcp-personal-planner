@@ -16,7 +16,7 @@ It is self-hosted and designed to run entirely on the Cloudflare free plan. You 
 - **Income rating**: `$` to `$$$$` shows how close a task brings you to income, and sorts tasks inside a quadrant
 - **Projects**: a project filter on every view
 - Jira-style priorities, statuses, task context and a log on every task
-- **ChatGPT**: connect it once and manage your tasks from a chat; see [how](#chatgpt)
+- **ChatGPT and Claude**: connect them once and manage your tasks from a chat; see [how](#chatgpt)
 - **MCP server**: agents find, add and update tasks, ask you questions and read your replies. They cannot delete anything
 - **Usage**: where your AI tokens go, by day, project, session, model, agent and skill, with marks to see whether a change helped
 - English and Russian, light and dark
@@ -127,11 +127,22 @@ With the planner connected, ChatGPT becomes a personal manager for your tasks: a
 
 Paste `AGENT_TOKEN` only on the page of your own server, never into a chat. ChatGPT does not see it: it gets its own access, which can read, add and change tasks but not delete them, and which ends after 90 days without use. To cut it off at once, change `AGENT_TOKEN`; this also cuts off all other agents until they get the new one. Whether ChatGPT may change tasks or only read them can depend on your plan.
 
+### Claude on the web, on the phone and in the cloud
+
+`pnpm collect connect` covers Claude Code on your computer. To have the planner in every Claude chat and cloud session too, add it to your Claude account once:
+
+1. Copy `AGENT_TOKEN` as for [ChatGPT](#chatgpt).
+2. Open [Connectors](https://claude.ai/customize/connectors), press **+ Add** and choose **Add custom connector**.
+3. Enter a name and `https://planner.example.com/mcp`, and choose **OAuth**. If you are asked how Claude identifies itself, choose **Automatic registration (DCR)**.
+4. The planner's page opens. Check that the access goes to `claude.ai`, paste `AGENT_TOKEN` and press **Allow**.
+
+Claude gets the same kind of access as ChatGPT. On Team and Enterprise plans an owner of the organization adds the connector. Claude Code on your computer does not show the planner twice: it keeps the connection it already has for the same address.
+
 Other apps that support MCP with OAuth 2.1 connect the same way.
 
 ### Rules for agents
 
-The server gives every agent the same rules: when to add a task, how to avoid duplicates, when to ask you. To make agents think of the planner more often, add this to their rules file (`CLAUDE.md`, `AGENTS.md` or `GEMINI.md`):
+The server gives every agent the same rules: when to add a task, how to avoid duplicates, when to ask you. To make agents think of the planner more often, add this to their rules file (`CLAUDE.md`, `AGENTS.md` or `GEMINI.md`), or to your personal instructions in the settings of ChatGPT or Claude:
 
 ```markdown
 Use the `planner` MCP server for work that outlives the conversation or needs me: a decision, a review, a follow-up.
