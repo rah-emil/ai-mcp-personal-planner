@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { roleOf, type Role } from './auth';
 import { serveMcp } from './mcp';
 import { deleteDevice, saveDevice, sendReminders, sendTest } from './notifications';
+import { serveOAuth } from './oauth';
 import { sync } from './sync';
 import { deleteMark, saveMark, saveUsage, usageReport } from './usage';
 
@@ -53,12 +54,14 @@ function parse<Output>(schema: z.ZodType<Output>, value: unknown): Output {
   return result.data;
 }
 
-async function handle(request: Request, env: Env): Promise<Response> {
+async function handle(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   const route = `${request.method} ${url.pathname}`;
   if (route === 'GET /health') return Response.json({ ok: true });
 
   const role = await roleOf(request, env);
+  const signIn = role ? null : await serveOAuth(request, env, ctx);
+  if (signIn) return signIn;
   if (!role) throw new HttpError(401, 'Missing or wrong token');
   const only = (allowed: Role) => {
     if (role !== allowed) throw new HttpError(403, `This route needs the ${allowed} token`);
@@ -112,10 +115,10 @@ async function handle(request: Request, env: Env): Promise<Response> {
 }
 
 export default {
-  async fetch(request, env): Promise<Response> {
+  async fetch(request, env, ctx): Promise<Response> {
     let response: Response;
     try {
-      response = await handle(request, env);
+      response = await handle(request, env, ctx);
     } catch (error) {
       if (!(error instanceof HttpError)) console.error(error);
       const [status, message] =

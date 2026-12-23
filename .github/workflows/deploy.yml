@@ -61,9 +61,11 @@ jobs:
           APNS_KEY: ${{ secrets.APNS_KEY }}
           APNS_KEY_ID: ${{ secrets.APNS_KEY_ID }}
           APNS_TEAM_ID: ${{ secrets.APNS_TEAM_ID }}
+        # Everyone can read the logs of a public repository, so IDs of resources are hidden.
         run: |
+          set -o pipefail
           secrets_file="$RUNNER_TEMP/secrets.json"
           jq -n 'env | {APP_TOKEN, AGENT_TOKEN, APNS_KEY, APNS_KEY_ID, APNS_TEAM_ID}
             | with_entries(select(.value != ""))' > "$secrets_file"
           trap 'rm -f "$secrets_file"' EXIT
-          pnpm run deploy --secrets-file "$secrets_file"
+          pnpm run deploy --secrets-file "$secrets_file" 2>&1 | sed -E 's/[0-9a-f]{32}/***/g'

@@ -185,6 +185,18 @@ describe('tasks', () => {
     expect(searchWords('Fix the iOS 26 bug')).toHaveLength(5);
   });
 
+  it('finds names with capitals in the middle', async () => {
+    await add({ title: 'Обновить GitHub Actions' });
+    await add({ title: 'Release', description: 'Check on an iPhone' });
+    const titles = async (query: string) =>
+      (await tool('find_tasks', { query })).map(({ title }: { title: string }) => title);
+    for (const query of ['GitHub', 'github', 'GITHUB']) {
+      expect(await titles(query)).toEqual(['Обновить GitHub Actions']);
+    }
+    expect(await titles('iPhone')).toEqual(['Release']);
+    expect(await titles('обновить')).toEqual(['Обновить GitHub Actions']);
+  });
+
   it("shows the owner's plan in the owner's time zone", async () => {
     // 23:30 in UTC is already the next day in Athens.
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-01-10T23:30:00Z') });
