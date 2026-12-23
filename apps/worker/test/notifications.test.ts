@@ -22,7 +22,7 @@ const device = {
   environment: 'sandbox',
   bundleId: 'com.example.planner',
   locale: 'ru',
-  timeZone: 'Asia/Nicosia', // UTC+2 in winter
+  timeZone: 'Europe/Athens', // UTC+2 in winter
 };
 const register = (values: object = {}) =>
   call('/v1/devices', APP, { body: { ...device, ...values } });
@@ -125,7 +125,7 @@ describe('delivery', () => {
 });
 
 describe('reminders', () => {
-  /** An agent asks at noon in Nicosia, after that day's morning reminder. */
+  /** An agent asks at noon in Athens, after that day's morning reminder. */
   async function ask() {
     await register();
     await remind('10T07:00:00');

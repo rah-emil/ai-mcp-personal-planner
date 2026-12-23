@@ -28,7 +28,7 @@ jobs:
       - name: Check the settings
         id: settings
         env:
-          CONFIGURED: ${{ vars.CLOUDFLARE_ACCOUNT_ID != '' && vars.D1_DATABASE_ID != '' && vars.PLANNER_DOMAIN != '' && secrets.CLOUDFLARE_API_TOKEN != '' && secrets.APP_TOKEN != '' && secrets.AGENT_TOKEN != '' }}
+          CONFIGURED: ${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' && secrets.D1_DATABASE_ID != '' && secrets.PLANNER_DOMAIN != '' && secrets.CLOUDFLARE_API_TOKEN != '' && secrets.APP_TOKEN != '' && secrets.AGENT_TOKEN != '' }}
         run: |
           echo "configured=$CONFIGURED" >> "$GITHUB_OUTPUT"
           if [ "$CONFIGURED" != true ]; then
@@ -52,9 +52,9 @@ jobs:
         working-directory: apps/worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          D1_DATABASE_ID: ${{ vars.D1_DATABASE_ID }}
-          PLANNER_DOMAIN: ${{ vars.PLANNER_DOMAIN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          D1_DATABASE_ID: ${{ secrets.D1_DATABASE_ID }}
+          PLANNER_DOMAIN: ${{ secrets.PLANNER_DOMAIN }}
           APP_TOKEN: ${{ secrets.APP_TOKEN }}
           AGENT_TOKEN: ${{ secrets.AGENT_TOKEN }}
           # Optional: push notifications.

@@ -46,7 +46,7 @@ beforeEach(async () => {
       environment: 'sandbox',
       bundleId: 'com.example.planner',
       locale: 'en',
-      timeZone: 'Asia/Nicosia',
+      timeZone: 'Europe/Athens',
     },
   });
 });
@@ -186,7 +186,7 @@ describe('tasks', () => {
   });
 
   it("shows the owner's plan in the owner's time zone", async () => {
-    // 23:30 in UTC is already the next day in Nicosia.
+    // 23:30 in UTC is already the next day in Athens.
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-01-10T23:30:00Z') });
     await add({ title: 'Late', dueOn: '2026-01-10' });
     await add({ title: 'Now', scheduledOn: '2026-01-11' });

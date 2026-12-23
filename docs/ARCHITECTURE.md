@@ -251,7 +251,7 @@ docs/
 | Значение | Место |
 | --- | --- |
 | `CLOUDFLARE_API_TOKEN`, `APP_TOKEN`, `AGENT_TOKEN`; для уведомлений `APNS_KEY`, `APNS_KEY_ID`, `APNS_TEAM_ID` | GitHub → Environments → `production` → Secrets |
-| `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID`, `PLANNER_DOMAIN` | там же → Variables |
+| `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID`, `PLANNER_DOMAIN` | там же → Secrets. Это не ключи, но значения из Variables видны всем в журналах публичного репозитория |
 | `APP_BUNDLE_ID`, `APPLE_TEAM_ID`, `APPLE_PROFILE`, `APP_PUSH` | `apps/mobile/.env` на вашем компьютере |
 | Секреты для локального Worker | `apps/worker/.dev.vars` на вашем компьютере |
 
@@ -261,7 +261,7 @@ docs/
 
 Push в `master` → проверки CI → сборка конфигурации Wrangler из переменных окружения → миграции D1 → деплой Worker на свой домен.
 
-Пока переменные окружения `production` не заданы, деплой пропускается и CI остаётся зелёным. Пошаговая настройка описана в [README](../README.md#deploy-your-own-server).
+Пока секреты окружения `production` не заданы, деплой пропускается и CI остаётся зелёным. Пошаговая настройка описана в [README](../README.md#deploy-your-own-server).
 
 Миграции идут до деплоя, поэтому каждая должна быть совместима с ещё работающей старой версией: сначала добавляем столбец, и только в следующем релизе удаляем старый.
 
