@@ -1,6 +1,6 @@
 # AI MCP Personal Planner
 
-A personal planner that your AI agents can write to. Any agent that speaks MCP publishes tasks with priorities and context, whether it is Claude, Codex or Gemini; you plan them on your iPhone by day, week, month or Eisenhower matrix.
+A personal planner that your AI agents can write to. Any agent that speaks MCP publishes tasks with priorities and context, whether it is Claude, ChatGPT, Codex or Gemini; you plan them on your iPhone by day, week, month or Eisenhower matrix.
 
 It is self-hosted and designed to run entirely on the Cloudflare free plan. You own the data, and there is no shared server.
 
@@ -16,6 +16,7 @@ It is self-hosted and designed to run entirely on the Cloudflare free plan. You 
 - **Income rating**: `$` to `$$$$` shows how close a task brings you to income, and sorts tasks inside a quadrant
 - **Projects**: a project filter on every view
 - Jira-style priorities, statuses, task context and a log on every task
+- **ChatGPT**: connect it once and manage your tasks from a chat; see [how](#chatgpt)
 - **MCP server**: agents find, add and update tasks, ask you questions and read your replies. They cannot delete anything
 - **Usage**: where your AI tokens go, by day, project, session, model, agent and skill, with marks to see whether a change helped
 - English and Russian, light and dark
@@ -77,7 +78,7 @@ The server is one Cloudflare Worker with a D1 database. You need a domain in you
 2. In your fork, create the GitHub environment `production` (Settings → Environments) and allow deployments from `master` only.
 3. Add its **secrets**. Do not use variables: GitHub shows them in the logs, which everyone can read in a public repository.
    - `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID`, and `PLANNER_DOMAIN`, for example `planner.example.com`
-   - `CLOUDFLARE_API_TOKEN`: create an [account API token](https://dash.cloudflare.com/?to=/:account/api-tokens) from the **Edit Cloudflare Workers** template (its Workers KV permission is needed for the [sign-in](#chatgpt-and-other-apps-with-sign-in)), add D1: Edit, and limit it to your account and zone
+   - `CLOUDFLARE_API_TOKEN`: create an [account API token](https://dash.cloudflare.com/?to=/:account/api-tokens) from the **Edit Cloudflare Workers** template (its Workers KV permission is needed for the [sign-in](#chatgpt)), add D1: Edit, and limit it to your account and zone
    - `APP_TOKEN` for the app and `AGENT_TOKEN` for agents. Use a different value for each:
 
    ```bash
@@ -104,16 +105,29 @@ pnpm collect connect
 
 Any other MCP client works too, if it supports Streamable HTTP and custom headers: the address is `https://planner.example.com/mcp`, the header is `Authorization: Bearer <AGENT_TOKEN>`.
 
-### ChatGPT and other apps with sign-in
+### ChatGPT
 
-Some apps cannot send a header and ask you to sign in instead. The planner supports this (OAuth 2.1). In ChatGPT on the web:
+With the planner connected, ChatGPT becomes a personal manager for your tasks: ask what is on today, or tell it what to add, plan or move. It signs in through a page of your own server.
 
-1. Open [Plugins](https://chatgpt.com/plugins), press plus and choose **Add custom MCP server**.
-2. Enter `https://planner.example.com/mcp` and choose **OAuth**. No client ID or secret is needed.
-3. The planner's page opens. Check that the access goes to `chatgpt.com`, enter `AGENT_TOKEN` and allow it.
-4. Install the plugin. In a chat, type `@` and pick the planner.
+1. Copy `AGENT_TOKEN`. If you use the collector, this puts it on the clipboard on a Mac:
 
-The app never sees `AGENT_TOKEN`: it gets its own access with the same rights, which ends after 90 days without use. To cut off all such apps at once, change `AGENT_TOKEN`. Whether ChatGPT may add tasks or only read them can depend on your plan.
+   ```bash
+   jq -j .token ~/.planner-collector/config.json | pbcopy
+   ```
+
+2. In ChatGPT on the web, open [Plugins](https://chatgpt.com/plugins), press plus and choose **Add custom MCP server**.
+3. Enter a name and `https://planner.example.com/mcp`, and choose **OAuth**. No client ID or secret is needed.
+4. The planner's page opens. Check that the access goes to `chatgpt.com`, paste `AGENT_TOKEN` and press **Allow**.
+5. Press **Create as a plugin** and install it.
+6. In a chat, type `@`, pick the planner and write, for example:
+
+   - What is on my plan today, and what waits for me?
+   - Add a call with the accountant on Friday at 15:00, high priority.
+   - Move everything I did not finish yesterday to tomorrow.
+
+Paste `AGENT_TOKEN` only on the page of your own server, never into a chat. ChatGPT does not see it: it gets its own access, which can read, add and change tasks but not delete them, and which ends after 90 days without use. To cut it off at once, change `AGENT_TOKEN`; this also cuts off all other agents until they get the new one. Whether ChatGPT may change tasks or only read them can depend on your plan.
+
+Other apps that support MCP with OAuth 2.1 connect the same way.
 
 ### Rules for agents
 
