@@ -108,6 +108,7 @@ function TaskRow({ task, day }: { task: Task; day?: string }) {
         accessibilityLabel={[
           planned,
           task.title,
+          task.durationMinutes ? `${t.task.duration}: ${t.duration(task.durationMinutes)}` : null,
           `${t.task.priority}: ${t.priorities[task.priority]}`,
           task.income > 0 ? t.task.incomeLevel(task.income) : null,
           t.statuses[task.status],
@@ -131,6 +132,11 @@ function TaskRow({ task, day }: { task: Task; day?: string }) {
             {planned ? (
               <Text variant="small" color={theme.accent} style={styles.time}>
                 {planned}
+              </Text>
+            ) : null}
+            {task.durationMinutes ? (
+              <Text variant="small" color={theme.textMuted}>
+                {t.duration(task.durationMinutes)}
               </Text>
             ) : null}
             <IncomeLabel income={task.income} />

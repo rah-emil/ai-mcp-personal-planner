@@ -8,6 +8,13 @@ function openTasks(count: number): string {
   return `${count} открытых задач`;
 }
 
+function duration(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  const parts = [hours > 0 && `${hours}\u00a0ч`, (rest > 0 || hours === 0) && `${rest}\u00a0мин`];
+  return minutes === 0 ? '0\u00a0ч' : parts.filter(Boolean).join(' ');
+}
+
 export const ru: Strings = {
   tabs: { today: 'Сегодня', calendar: 'Календарь', matrix: 'Матрица', projects: 'Проекты', usage: 'Расход' },
   common: {
@@ -20,6 +27,16 @@ export const ru: Strings = {
     error: 'Не удалось сохранить изменение',
   },
   filter: { all: 'Все проекты' },
+  duration,
+  workHours: {
+    title: 'Рабочее окно',
+    thisDay: 'Только этот день',
+    usualWeek: 'Обычная неделя',
+    load: (planned, total) => `${planned} из ${total}`,
+    dayOff: 'Выходной',
+    unestimated: (count) => `Без оценки времени: ${count}`,
+    hint: 'Сколько времени в день у вас есть на задачи. По нему агенты выбирают, на какой день поставить задачу.',
+  },
   today: {
     waiting: 'Ждут вас',
     overdue: 'Перешло с прошлых дней',
@@ -134,7 +151,7 @@ export const ru: Strings = {
   },
   notifications: {
     title: 'Уведомления',
-    hint: 'Когда агенту нужно ваше решение или проверка, а также о новых задачах и сообщениях со средним приоритетом и выше.',
+    hint: 'Когда агенту нужно ваше решение или проверка, а также о новых задачах и сообщениях со средним приоритетом и выше. О переносах по расписанию уведомлений нет.',
     enable: 'Включить уведомления',
     denied: 'Уведомления этого приложения выключены в Настройках iOS.',
     openSettings: 'Открыть Настройки',
@@ -158,6 +175,8 @@ export const ru: Strings = {
     incomeLevel: (level: number) => `Доход: ${level} из 4`,
     scheduledOn: 'Запланировано на',
     scheduledTime: 'Время',
+    duration: 'Моё время на задачу',
+    noDuration: 'Не указано',
     dueOn: 'Срок',
     urgent: 'Срочно',
     important: 'Важно',

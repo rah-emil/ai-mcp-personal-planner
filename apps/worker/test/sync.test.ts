@@ -28,6 +28,7 @@ const task = (values: Partial<Task> = {}): Task => ({
   income: 2,
   scheduledOn: null,
   scheduledTime: null,
+  durationMinutes: null,
   dueOn: '2026-01-12',
   repeat: null,
   timesPerDay: 1,
@@ -66,7 +67,7 @@ const agentSets = (id: string, set: string) =>
 
 beforeAll(migrate);
 beforeEach(async () => {
-  await clear('task_notes', 'tasks', 'projects');
+  await clear('task_notes', 'tasks', 'projects', 'work_hours');
   ({ databaseId } = await exchange({ databaseId: null }));
 });
 
@@ -81,15 +82,17 @@ describe('POST /v1/sync', () => {
     expect((await call('/v1/sync', APP, { body: { ...body, tasks: [origin] } })).status).toBe(400);
   });
 
-  it('accepts an app from before repeating tasks and keeps how the task repeats', async () => {
+  it('accepts an older app and keeps what it does not know', async () => {
     const row = task();
-    const { repeat, timesPerDay, timesDone, scheduledTime, ...old } = row;
+    const { repeat, timesPerDay, timesDone, scheduledTime, durationMinutes, ...old } = row;
     await exchange({ tasks: [{ row: old as Task, fields: null }] });
-    await agentSets(row.id, "repeat = 'FREQ=DAILY', times_per_day = 3");
+    await agentSets(row.id, "repeat = 'FREQ=DAILY', times_per_day = 3, duration_minutes = 45");
     const edited = { ...old, title: 'New', updatedAt: T2 } as Task;
     const { tasks } = await exchange({ tasks: [{ row: edited, fields: ['title'] }] });
-    expect(tasks).toMatchObject([{ title: 'New', repeat: 'FREQ=DAILY', timesPerDay: 3, timesDone }]);
-    expect([repeat, timesPerDay]).toEqual([null, 1]);
+    expect(tasks).toMatchObject([
+      { title: 'New', repeat: 'FREQ=DAILY', timesPerDay: 3, timesDone, durationMinutes: 45 },
+    ]);
+    expect([repeat, timesPerDay, durationMinutes]).toEqual([null, 1, null]);
   });
 
   it('returns what was sent, once', async () => {
@@ -150,7 +153,7 @@ describe('POST /v1/sync', () => {
       since: 7,
       tasks: [{ row: task(), fields: null }],
     });
-    expect(answer).toEqual({ databaseId, rev: 0, more: true, projects: [], tasks: [], notes: [] });
+    expect(answer).toEqual({ databaseId, rev: 0, more: true, projects: [], tasks: [], notes: [], workHours: [] });
     expect((await exchange()).tasks).toEqual([]);
   });
 
@@ -176,6 +179,21 @@ describe('POST /v1/sync', () => {
     expect(byId.get(kept.id)?.externalKey).toBe('issue-1');
     expect(byId.get(moved.id)).toMatchObject({ projectId: agents.id, externalKey: null });
     expect(tasks.find(({ title }) => title === 'Lost project')?.projectId).toBeNull();
+  });
+
+  it('keeps the newest work window', async () => {
+    const saturday = { id: 'SA' as const, minutes: 120, updatedAt: T2 };
+    const day = { id: '2026-01-12', minutes: 60, updatedAt: T1 };
+    const { rev, workHours } = await exchange({ workHours: [saturday, day] });
+    expect(workHours).toEqual(expect.arrayContaining([saturday, day]));
+    // From a phone that was offline for a while.
+    await exchange({ workHours: [{ ...saturday, minutes: 300, updatedAt: T1 }] });
+    const usual = { ...day, minutes: null, updatedAt: T2 };
+    expect((await exchange({ since: rev, workHours: [usual] })).workHours).toEqual([usual]);
+    expect((await exchange()).workHours).toEqual(expect.arrayContaining([saturday, usual]));
+    const body = { databaseId, since: 0, projects: [], tasks: [], notes: [] };
+    const wrong = { ...day, id: 'someday' };
+    expect((await call('/v1/sync', APP, { body: { ...body, workHours: [wrong] } })).status).toBe(400);
   });
 
   it('splits a long answer into pages without losing rows', async () => {

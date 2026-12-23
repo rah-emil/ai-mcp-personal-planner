@@ -32,10 +32,13 @@ export function Text({
 /** A titled group of rows on one surface, with hairlines between the rows. */
 export function Section({
   title,
+  aside,
   color,
   children,
 }: {
   title?: string;
+  /** At the end of the line with the title. */
+  aside?: ReactNode;
   color?: string;
   children: ReactNode;
 }) {
@@ -43,13 +46,16 @@ export function Section({
   return (
     <View style={styles.section}>
       {title ? (
-        <Text
-          variant="small"
-          color={color ?? theme.textMuted}
-          accessibilityRole="header"
-          style={styles.sectionTitle}>
-          {title}
-        </Text>
+        <View style={styles.sectionHeader}>
+          <Text
+            variant="small"
+            color={color ?? theme.textMuted}
+            accessibilityRole="header"
+            style={styles.sectionTitle}>
+            {title}
+          </Text>
+          {aside}
+        </View>
       ) : null}
       <View style={[styles.surface, { backgroundColor: theme.surface }]}>{children}</View>
     </View>
@@ -255,7 +261,8 @@ export function EmptyState({
 
 const styles = StyleSheet.create({
   section: { paddingHorizontal: space.l, gap: space.s },
-  sectionTitle: { paddingHorizontal: space.xs, fontWeight: '600' },
+  sectionHeader: { flexDirection: 'row', gap: space.m, paddingHorizontal: space.xs },
+  sectionTitle: { flex: 1, fontWeight: '600' },
   surface: { borderRadius: radius.m, borderCurve: 'continuous', overflow: 'hidden' },
   divider: { height: StyleSheet.hairlineWidth, marginLeft: space.l },
   button: {
@@ -283,7 +290,7 @@ const styles = StyleSheet.create({
   choiceLabel: { paddingHorizontal: space.l },
   stepper: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingLeft: space.l },
   stepperLabel: { flex: 1 },
-  stepperValue: { minWidth: 48, textAlign: 'center' },
+  stepperValue: { minWidth: 56, textAlign: 'center' },
   step: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   empty: { alignItems: 'center', gap: space.s, paddingHorizontal: 40, paddingVertical: 56 },
   centered: { textAlign: 'center' },

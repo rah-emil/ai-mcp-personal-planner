@@ -32,7 +32,7 @@ const phone = async (changes: object = {}): Promise<SyncResponse> => {
 
 beforeAll(migrate);
 beforeEach(async () => {
-  await clear('owner_requests', 'task_notes', 'tasks', 'projects', 'devices');
+  await clear('owner_requests', 'task_notes', 'tasks', 'projects', 'devices', 'work_hours');
   pushes = [];
   vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
     pushes.push(JSON.parse(String(init.body)).aps.alert);
@@ -227,6 +227,44 @@ describe('tasks', () => {
       later: [{ day: '2026-01-14', tasks: [{ title: 'Later' }] }],
       undated: [],
     });
+  });
+
+  it('moves tasks without notifications, also when it explains why', async () => {
+    const { id } = await add({ title: 'Report', priority: 'high', scheduledOn: '2027-01-08' });
+    pushes = [];
+    const move = { id, scheduledOn: '2027-01-11', durationMinutes: 60, note: 'Friday is full' };
+    expect(await add(move)).toMatchObject({ result: 'updated', ownerNotified: false });
+    expect(await add({ id, dueOn: '2027-01-12' })).toMatchObject({ ownerNotified: false });
+    expect(pushes).toEqual([]);
+    // The same dates again are not a move.
+    expect(await add({ ...move, note: 'The numbers are in' })).toMatchObject({ ownerNotified: true });
+    expect(pushes).toMatchObject([{ title: 'New message', body: 'The numbers are in' }]);
+  });
+
+  it('shows on which day the owner has time for a task', async () => {
+    // Already Friday for the owner.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-24T23:00:00Z') });
+    const updatedAt = '2026-12-24T22:00:00.000Z';
+    await phone({ workHours: [{ id: '2026-12-26', minutes: 120, updatedAt }] });
+    const done = await add({ title: 'Done', durationMinutes: 60 });
+    await add({ id: done.id, status: 'done' });
+    const big = await add({ title: 'Big', scheduledOn: '2026-12-25', durationMinutes: 400 });
+    await add({ title: 'Approve', scheduledOn: '2026-12-26', durationMinutes: 15 });
+    await add({ title: 'Unknown', scheduledOn: '2026-12-26' });
+    expect((await tool('get_agenda', { days: 3 })).time).toEqual([
+      { day: '2026-12-25', workMinutes: 420, plannedMinutes: 460, freeMinutes: 0 },
+      {
+        day: '2026-12-26',
+        workMinutes: 120,
+        plannedMinutes: 15,
+        freeMinutes: 105,
+        tasksWithoutDuration: 1,
+      },
+      { day: '2026-12-27', workMinutes: 0, plannedMinutes: 0, freeMinutes: 0 },
+    ]);
+    expect(await tool('get_task', { id: big.id })).toMatchObject({ durationMinutes: 400 });
+    await add({ id: big.id, durationMinutes: null });
+    expect(await tool('get_task', { id: big.id })).not.toHaveProperty('durationMinutes');
   });
 
   it('repeats a task: one open at a time, on the days of its rule', async () => {

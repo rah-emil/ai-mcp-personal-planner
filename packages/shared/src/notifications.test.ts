@@ -10,6 +10,7 @@ const reason = (status: Status, priority: Priority, change: Partial<TaskChange>)
     created: false,
     statusChanged: false,
     noted: false,
+    rescheduled: false,
     ...change,
   });
 
@@ -28,6 +29,14 @@ describe('notificationReason', () => {
     expect(notified({ created: true })).toEqual(['highest', 'high', 'medium']);
     expect(notified({ noted: true })).toEqual(['highest', 'high', 'medium']);
     expect(reason('todo', 'high', { created: true, noted: true })).toBe('new_task');
+  });
+
+  it('stays silent when a task is moved, unless it starts to wait for the owner', () => {
+    const moved = { noted: true, rescheduled: true };
+    expect(reason('todo', 'highest', moved)).toBeNull();
+    expect(reason('in_progress', 'highest', { ...moved, statusChanged: true })).toBeNull();
+    expect(reason('needs_input', 'highest', moved)).toBeNull();
+    expect(reason('needs_input', 'low', { ...moved, statusChanged: true })).toBe('decision');
   });
 
   it("stays silent about edits without news and about the owner's own changes", () => {

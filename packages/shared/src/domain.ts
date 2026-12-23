@@ -20,6 +20,7 @@ export const STATUSES = [
   'done',
   'cancelled',
 ] as const;
+export const MAX_DAY_MINUTES = 24 * 60;
 /** How close a task brings the owner to income, shown as that many `$`. 0 means it does not. */
 export const INCOME_LEVELS = [0, 1, 2, 3, 4] as const;
 export const ORIGINS = ['user', 'agent'] as const;
@@ -84,6 +85,11 @@ export const taskSchema = z.object({
   scheduledOn: isoDateSchema.nullable(),
   /** When on that day; means nothing without it. An app from before times does not send it. */
   scheduledTime: isoTimeSchema.nullable().default(null),
+  /**
+   * How much of the owner's own time it takes, all times of a day together. Work of an agent does
+   * not count, but reading, approving and switching to it do. `null`: not estimated.
+   */
+  durationMinutes: z.number().int().min(1).max(MAX_DAY_MINUTES).nullable().default(null),
   /** The deadline. */
   dueOn: isoDateSchema.nullable(),
   /** How the task repeats, see `repeat.ts`. An app from before repeating tasks sends none of the three. */
@@ -133,6 +139,7 @@ export type TaskDraft = Pick<
   | 'income'
   | 'scheduledOn'
   | 'scheduledTime'
+  | 'durationMinutes'
   | 'dueOn'
   | 'repeat'
   | 'timesPerDay'

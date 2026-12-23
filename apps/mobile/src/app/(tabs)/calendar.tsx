@@ -13,6 +13,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { DayLoad } from '@/components/day-load';
 import { Icon } from '@/components/icon';
 import { TabScreen } from '@/components/tab-screen';
 import { TaskList } from '@/components/task-row';
@@ -116,6 +117,7 @@ export default function CalendarScreen() {
           <Section
             key={day}
             title={format(day, { weekday: 'long', day: 'numeric', month: 'long' })}
+            aside={<DayLoad day={day} />}
             color={day === today ? theme.accent : undefined}>
             {tasks.length + upcoming.length > 0 ? (
               <TaskList tasks={tasks} day={day} repeats={upcoming} />

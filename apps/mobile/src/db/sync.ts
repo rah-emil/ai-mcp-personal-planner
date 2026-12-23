@@ -36,13 +36,14 @@ export async function syncDatabase(
     projects: new Map<string, Tables['projects']>(),
     tasks: new Map<string, Tables['tasks']>(),
     task_notes: new Map<string, Tables['task_notes']>(),
+    work_hours: new Map<string, Tables['work_hours']>(),
   };
 
   for (;;) {
     // The first exchange only asks which database this is: it would ignore the changes.
     const { changes, sent, complete } = databaseId
       ? await transaction(db, () => collect(db))
-      : { changes: { projects: [], tasks: [], notes: [] }, sent: [], complete: true };
+      : { changes: noChanges(), sent: [], complete: true };
     const response = await exchange({ databaseId, since, ...changes });
 
     if (response.databaseId !== databaseId) {
@@ -66,6 +67,7 @@ export async function syncDatabase(
     for (const row of response.projects) received.projects.set(row.id, row);
     for (const row of response.tasks) received.tasks.set(row.id, row);
     for (const row of response.notes) received.task_notes.set(row.id, row);
+    for (const row of response.workHours) received.work_hours.set(row.id, row);
     since = response.rev;
     if (complete && !response.more) break;
   }
@@ -86,18 +88,22 @@ export async function syncDatabase(
     await save('projects', received.projects);
     await save('tasks', received.tasks);
     await save('task_notes', received.task_notes);
+    await save('work_hours', received.work_hours);
     await db.runAsync('UPDATE sync_state SET since = ?', since);
   });
   return Object.values(received).some((rows) => rows.size > 0);
 }
 
+const noChanges = (): Omit<SyncRequest, 'databaseId' | 'since'> => ({
+  projects: [],
+  tasks: [],
+  notes: [],
+  workHours: [],
+});
+
 /** The next part of the outbox, with the rows as they are now. */
 async function collect(db: SQLiteDatabase) {
-  const changes: Pick<SyncRequest, 'projects' | 'tasks' | 'notes'> = {
-    projects: [],
-    tasks: [],
-    notes: [],
-  };
+  const changes = noChanges();
   const waiting = await db.getAllAsync<Waiting>(`${WAITING} LIMIT ?`, SYNC_PUSH_LIMIT + 1);
   const sent: Waiting[] = [];
   let size = 0;
@@ -111,8 +117,10 @@ async function collect(db: SQLiteDatabase) {
       changes.projects.push({ row: row as Tables['projects'], fields });
     } else if (entry.table === 'tasks') {
       changes.tasks.push({ row: row as Tables['tasks'], fields });
-    } else {
+    } else if (entry.table === 'task_notes') {
       changes.notes.push(row as Tables['task_notes']);
+    } else {
+      changes.workHours.push(row as Tables['work_hours']);
     }
   }
   return { changes, sent, complete: sent.length === waiting.length };
@@ -126,6 +134,7 @@ async function startOver(db: SQLiteDatabase, databaseId: string) {
     tasks: 'SELECT id FROM tasks WHERE deleted_at IS NULL',
     task_notes: `SELECT id FROM task_notes
       WHERE task_id IN (SELECT id FROM tasks WHERE deleted_at IS NULL)`,
+    work_hours: 'SELECT id FROM work_hours',
   };
   for (const [table, rows] of Object.entries(live)) {
     await db.runAsync(

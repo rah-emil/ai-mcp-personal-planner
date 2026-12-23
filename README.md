@@ -11,6 +11,7 @@ It is self-hosted and designed to run entirely on the Cloudflare free plan. You 
 - **Waiting for you**: tasks where an agent needs your decision, or has work ready for review, come first
 - **Today**: carried over, planned, undated and completed tasks
 - **Calendar**: week list and month grid
+- **Work window**: how many hours you have on each day, 7 on weekdays until you change it. Every task can say how much of your own time it takes, so agents see on which day a task still fits
 - **Repeating tasks**: daily, on weekdays, on chosen days every N weeks, or monthly, also several times a day with a counter such as `2 of 3`
 - **Eisenhower matrix**: every task with a date; quadrants follow priority and deadline, with manual overrides
 - **Income rating**: `$` to `$$$$` shows how close a task brings you to income, and sorts tasks inside a quadrant

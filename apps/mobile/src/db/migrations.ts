@@ -81,6 +81,16 @@ const MIGRATIONS = [
   ALTER TABLE tasks ADD COLUMN scheduled_time TEXT;
   UPDATE sync_state SET since = 0;
   `,
+  // For the same reason.
+  `
+  ALTER TABLE tasks ADD COLUMN duration_minutes INTEGER;
+  CREATE TABLE work_hours (
+    id         TEXT PRIMARY KEY NOT NULL,
+    minutes    INTEGER,
+    updated_at TEXT NOT NULL
+  );
+  UPDATE sync_state SET since = 0;
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<void> {

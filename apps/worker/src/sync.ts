@@ -10,9 +10,11 @@ import {
   type SyncResponse,
   type Task,
   type TaskNote,
+  WORK_HOURS_COLUMNS,
+  type WorkHours,
 } from '@planner/shared';
 
-/** Run first in the batch of every write to projects, tasks and notes; rows then take `REV`. */
+/** Run first in the batch of every write to rows that are synced; they then take `REV`. */
 export const NEXT_REV = 'UPDATE sync_state SET rev = rev + 1';
 export const REV = '(SELECT rev FROM sync_state)';
 
@@ -102,6 +104,10 @@ const SQL = {
       `EXISTS (SELECT 1 FROM tasks WHERE id = c.value ->> '$.row.taskId')`,
     ),
   ],
+  workHours: [
+    insert('work_hours', WORK_HOURS_COLUMNS, {}),
+    update('work_hours', WORK_HOURS_COLUMNS, ['minutes'], {}),
+  ],
 };
 
 export type TaskRow = Omit<Task, 'urgent' | 'important'> & Record<'urgent' | 'important', number | null>;
@@ -113,6 +119,8 @@ export const toTask = <T extends TaskRow>(row: T) => ({
   important: toBoolean(row.important),
 });
 
+const NOTHING = { projects: [], tasks: [], notes: [], workHours: [] };
+
 export async function sync(db: D1Database, request: SyncRequest): Promise<SyncResponse> {
   const state = await db
     .prepare('SELECT database_id AS databaseId FROM sync_state')
@@ -120,15 +128,16 @@ export async function sync(db: D1Database, request: SyncRequest): Promise<SyncRe
   if (!state) throw new Error('sync_state is empty');
   const { databaseId } = state;
   if (request.databaseId !== databaseId) {
-    return { databaseId, rev: 0, more: true, projects: [], tasks: [], notes: [] };
+    return { databaseId, rev: 0, more: true, ...NOTHING };
   }
 
   const pushed = {
     projects: request.projects,
     tasks: request.tasks,
     notes: request.notes.map((row) => ({ row })),
+    workHours: request.workHours.map((row) => ({ row, fields: null })),
   };
-  const writes = (['projects', 'tasks', 'notes'] as const)
+  const writes = (['projects', 'tasks', 'notes', 'workHours'] as const)
     .filter((table) => pushed[table].length > 0)
     .flatMap((table) => {
       // As in the usage upload, one JSON parameter carries all the rows.
@@ -144,20 +153,22 @@ export async function sync(db: D1Database, request: SyncRequest): Promise<SyncRe
          SELECT rev FROM projects WHERE rev > ?1
          UNION ALL SELECT rev FROM tasks WHERE rev > ?1
          UNION ALL SELECT rev FROM task_notes WHERE rev > ?1
+         UNION ALL SELECT rev FROM work_hours WHERE rev > ?1
          ORDER BY rev LIMIT ${SYNC_PULL_LIMIT})`,
     )
     .bind(request.since)
     .first<{ count: number; rev: number | null }>();
   if (!page?.rev) {
-    return { databaseId, rev: request.since, more: false, projects: [], tasks: [], notes: [] };
+    return { databaseId, rev: request.since, more: false, ...NOTHING };
   }
   const range = [request.since, page.rev];
   const changed = (table: string, columns: Columns) =>
     db.prepare(`SELECT ${select(columns)} FROM ${table} WHERE rev > ? AND rev <= ?`).bind(...range);
-  const [projects, tasks, notes] = await db.batch([
+  const [projects, tasks, notes, workHours] = await db.batch([
     changed('projects', PROJECT_COLUMNS),
     changed('tasks', TASK_COLUMNS),
     changed('task_notes', NOTE_COLUMNS),
+    changed('work_hours', WORK_HOURS_COLUMNS),
   ]);
   return {
     databaseId,
@@ -166,5 +177,6 @@ export async function sync(db: D1Database, request: SyncRequest): Promise<SyncRe
     projects: projects.results as Project[],
     tasks: (tasks.results as TaskRow[]).map(toTask),
     notes: notes.results as TaskNote[],
+    workHours: workHours.results as WorkHours[],
   };
 }

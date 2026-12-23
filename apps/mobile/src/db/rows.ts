@@ -2,11 +2,13 @@ import {
   NOTE_COLUMNS,
   PROJECT_COLUMNS,
   TASK_COLUMNS,
+  WORK_HOURS_COLUMNS,
   type Project,
   type ProjectField,
   type Task,
   type TaskField,
   type TaskNote,
+  type WorkHours,
 } from '@planner/shared';
 import type { SQLiteBindValue, SQLiteDatabase } from 'expo-sqlite';
 
@@ -14,6 +16,7 @@ export interface Tables {
   projects: Project;
   tasks: Task;
   task_notes: TaskNote;
+  work_hours: WorkHours;
 }
 export type Table = keyof Tables;
 
@@ -21,6 +24,7 @@ const COLUMNS: Record<Table, Record<string, string>> = {
   projects: PROJECT_COLUMNS,
   tasks: TASK_COLUMNS,
   task_notes: NOTE_COLUMNS,
+  work_hours: WORK_HOURS_COLUMNS,
 };
 
 let last: Promise<unknown> = Promise.resolve();

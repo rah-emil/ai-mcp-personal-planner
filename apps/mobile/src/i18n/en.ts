@@ -1,5 +1,12 @@
 import type { Priority, Quadrant, Status, UsageDimension } from '@planner/shared';
 
+function duration(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  const parts = [hours > 0 && `${hours}\u00a0h`, (rest > 0 || hours === 0) && `${rest}\u00a0min`];
+  return minutes === 0 ? '0\u00a0h' : parts.filter(Boolean).join(' ');
+}
+
 export const en = {
   tabs: { today: 'Today', calendar: 'Calendar', matrix: 'Matrix', projects: 'Projects', usage: 'Usage' },
   common: {
@@ -12,6 +19,16 @@ export const en = {
     error: 'Could not save the change',
   },
   filter: { all: 'All projects' },
+  duration,
+  workHours: {
+    title: 'Work window',
+    thisDay: 'This day only',
+    usualWeek: 'Usual week',
+    load: (planned: string, total: string) => `${planned} of ${total}`,
+    dayOff: 'Day off',
+    unestimated: (count: number) => `No time estimate: ${count}`,
+    hint: 'How much time a day you have for tasks. Agents use it to choose a day for a task.',
+  },
   today: {
     waiting: 'Waiting for you',
     overdue: 'Carried over',
@@ -126,7 +143,7 @@ export const en = {
   },
   notifications: {
     title: 'Notifications',
-    hint: 'When an agent needs your decision or a review, and about new tasks and messages from medium priority up.',
+    hint: 'When an agent needs your decision or a review, and about new tasks and messages from medium priority up. Changes of the schedule are silent.',
     enable: 'Turn on notifications',
     denied: 'Notifications are turned off for this app in iOS Settings.',
     openSettings: 'Open Settings',
@@ -150,6 +167,8 @@ export const en = {
     incomeLevel: (level: number) => `Income: ${level} out of 4`,
     scheduledOn: 'Planned for',
     scheduledTime: 'Time',
+    duration: 'My time for the task',
+    noDuration: 'Not set',
     dueOn: 'Deadline',
     urgent: 'Urgent',
     important: 'Important',

@@ -1,4 +1,11 @@
-import { countOnce, localDay, type Project, type Task, type TaskDraft } from '@planner/shared';
+import {
+  countOnce,
+  localDay,
+  type Project,
+  type Task,
+  type TaskDraft,
+  type WorkHours,
+} from '@planner/shared';
 import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { createContext, use, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Alert, AppState } from 'react-native';
@@ -13,6 +20,7 @@ interface Planner {
   today: string;
   projects: Project[];
   tasks: Task[];
+  workHours: WorkHours[];
   /** Tasks of the project picked in the filter, or all of them. */
   visibleTasks: Task[];
   projectFilter: string | null;
@@ -30,12 +38,13 @@ interface Planner {
   syncStatus: SyncStatus | null;
 }
 
-async function load(db: SQLiteDatabase): Promise<{ projects: Project[]; tasks: Task[] }> {
-  const [projects, tasks] = await Promise.all([
+async function load(db: SQLiteDatabase): Promise<Pick<Planner, 'projects' | 'tasks' | 'workHours'>> {
+  const [projects, tasks, workHours] = await Promise.all([
     repository.listProjects(db),
     repository.listTasks(db),
+    repository.listWorkHours(db),
   ]);
-  return { projects, tasks };
+  return { projects, tasks, workHours };
 }
 
 const PlannerContext = createContext<Planner | null>(null);
@@ -105,6 +114,7 @@ export function PlannerProvider({
     today,
     projects: data.projects,
     tasks: data.tasks,
+    workHours: data.workHours,
     visibleTasks: filter ? data.tasks.filter((task) => task.projectId === filter) : data.tasks,
     projectFilter: filter,
     setProjectFilter,
@@ -139,6 +149,7 @@ export function emptyDraft(values: Partial<TaskDraft> = {}): TaskDraft {
     income: 0,
     scheduledOn: null,
     scheduledTime: null,
+    durationMinutes: null,
     dueOn: null,
     repeat: null,
     timesPerDay: 1,
