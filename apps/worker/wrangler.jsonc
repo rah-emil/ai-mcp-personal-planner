@@ -1,0 +1,15 @@
+{
+  // Safe to commit: nothing here belongs to a particular account.
+  // `scripts/deploy-config.mjs` adds the database ID and the domain from environment variables.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "planner",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  // Reminders about tasks that wait for the owner.
+  "triggers": { "crons": ["*/15 * * * *"] },
+  "d1_databases": [{ "binding": "DB", "database_name": "planner", "database_id": "local" }],
+  "secrets": { "required": ["APP_TOKEN", "AGENT_TOKEN"] },
+}

@@ -1,0 +1,132 @@
+import { localDay, type Project, type Task, type TaskDraft } from '@planner/shared';
+import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
+import { createContext, use, useEffect, useState, type ReactNode } from 'react';
+import { Alert, AppState } from 'react-native';
+
+import * as repository from '@/db/repository';
+import { useI18n } from '@/i18n';
+
+interface Planner {
+  today: string;
+  projects: Project[];
+  tasks: Task[];
+  /** Tasks of the project picked in the filter, or all of them. */
+  visibleTasks: Task[];
+  projectFilter: string | null;
+  setProjectFilter: (projectId: string | null) => void;
+  /**
+   * Runs a write and refreshes the lists. Resolves to `false` after telling the
+   * user when the write failed, so that a form can stay open with its input.
+   */
+  mutate: (write: (db: SQLiteDatabase) => Promise<unknown>) => Promise<boolean>;
+  toggleDone: (task: Task) => Promise<boolean>;
+}
+
+async function load(db: SQLiteDatabase): Promise<{ projects: Project[]; tasks: Task[] }> {
+  const [projects, tasks] = await Promise.all([
+    repository.listProjects(db),
+    repository.listTasks(db),
+  ]);
+  return { projects, tasks };
+}
+
+const PlannerContext = createContext<Planner | null>(null);
+
+export function PlannerProvider({
+  children,
+  onReady,
+}: {
+  children: ReactNode;
+  onReady: () => void;
+}) {
+  const db = useSQLiteContext();
+  const { t } = useI18n();
+  const [data, setData] = useState<Awaited<ReturnType<typeof load>> | null>(null);
+  const [projectFilter, setProjectFilter] = useState<string | null>(null);
+  const [today, setToday] = useState(() => localDay(new Date()));
+
+  useEffect(() => {
+    load(db)
+      .then(setData)
+      .catch((error: unknown) => {
+        Alert.alert(String(error));
+        onReady();
+      });
+  }, [db, onReady]);
+
+  // Hide the splash screen only once the first screen has been drawn.
+  const loaded = data !== null;
+  useEffect(() => {
+    if (loaded) onReady();
+  }, [loaded, onReady]);
+
+  // The app can stay open past midnight, in the foreground or in the background.
+  useEffect(() => {
+    const update = () => setToday(localDay(new Date()));
+    const timer = setInterval(update, 60_000);
+    const subscription = AppState.addEventListener('change', update);
+    return () => {
+      clearInterval(timer);
+      subscription.remove();
+    };
+  }, []);
+
+  if (!data) return null;
+
+  const mutate: Planner['mutate'] = async (write) => {
+    try {
+      await write(db);
+      setData(await load(db));
+      return true;
+    } catch (error) {
+      Alert.alert(t.common.error, error instanceof Error ? error.message : String(error));
+      return false;
+    }
+  };
+
+  // A deleted project must not keep hiding everything else.
+  const filter = data.projects.some((project) => project.id === projectFilter)
+    ? projectFilter
+    : null;
+
+  const value: Planner = {
+    today,
+    projects: data.projects,
+    tasks: data.tasks,
+    visibleTasks: filter ? data.tasks.filter((task) => task.projectId === filter) : data.tasks,
+    projectFilter: filter,
+    setProjectFilter,
+    mutate,
+    toggleDone: (task) =>
+      mutate((database) =>
+        repository.updateTask(database, task.id, {
+          ...task,
+          status: task.status === 'done' ? 'todo' : 'done',
+        }),
+      ),
+  };
+
+  return <PlannerContext value={value}>{children}</PlannerContext>;
+}
+
+export function usePlanner(): Planner {
+  const planner = use(PlannerContext);
+  if (!planner) throw new Error('usePlanner must be used inside PlannerProvider');
+  return planner;
+}
+
+export function emptyDraft(values: Partial<TaskDraft> = {}): TaskDraft {
+  return {
+    projectId: null,
+    title: '',
+    description: '',
+    status: 'todo',
+    priority: 'medium',
+    income: 0,
+    scheduledOn: null,
+    dueOn: null,
+    urgent: null,
+    important: null,
+    ...values,
+  };
+}
