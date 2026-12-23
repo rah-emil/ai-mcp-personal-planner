@@ -1,39 +1,55 @@
 import { isWaitingForOwner, type Task, type TaskNote } from '@planner/shared';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Fragment, useCallback, useEffect, useState } from 'react';
-import { Alert, StyleSheet, TextInput, View } from 'react-native';
+import { Fragment, useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, StyleSheet, TextInput, View } from 'react-native';
 
 import { FormScreen } from '@/components/form-screen';
 import { Icon } from '@/components/icon';
 import { TaskFields } from '@/components/task-fields';
 import { Button, Divider, EmptyState, Section, Text } from '@/components/ui';
-import { addNote, deleteTask, listNotes, updateTask } from '@/db/repository';
+import { addNote, deleteTask, difference, listNotes, updateTask } from '@/db/repository';
 import { useI18n } from '@/i18n';
 import { usePlanner } from '@/state/planner';
 import { space, useTheme } from '@/theme';
 
 export default function TaskScreen() {
-  const { t } = useI18n();
   const { tasks } = usePlanner();
   const { id } = useLocalSearchParams<{ id: string }>();
   const task = tasks.find((candidate) => candidate.id === id);
 
-  if (!task) {
-    return (
-      <EmptyState title={t.task.notFound}>
-        <Button kind="plain" label={t.common.close} onPress={() => router.back()} />
-      </EmptyState>
-    );
-  }
-  return <TaskEditor key={task.id} task={task} />;
+  return task ? <TaskEditor key={task.id} task={task} /> : <MissingTask />;
+}
+
+/** A notification can open a task that has not reached the phone yet. */
+function MissingTask() {
+  const theme = useTheme();
+  const { t } = useI18n();
+  const { sync } = usePlanner();
+  const [searching, setSearching] = useState(true);
+  useEffect(() => {
+    void sync().then(() => setSearching(false));
+  }, [sync]);
+
+  return (
+    <EmptyState title={searching ? '' : t.task.notFound}>
+      {searching ? <ActivityIndicator color={theme.accent} /> : null}
+      <Button kind="plain" label={t.common.close} onPress={() => router.back()} />
+    </EmptyState>
+  );
 }
 
 function TaskEditor({ task }: { task: Task }) {
   const theme = useTheme();
   const { t } = useI18n();
   const { mutate } = usePlanner();
+  const [base, setBase] = useState(task);
   const [draft, setDraft] = useState(task);
+  // An agent has changed the task while it is open: show that, but keep what the owner has edited.
+  if (task !== base) {
+    setBase(task);
+    setDraft({ ...task, ...difference(base, draft) });
+  }
   // The agent's question or result is in the log, so show it before the form.
   const waiting = isWaitingForOwner(task);
 
@@ -53,7 +69,7 @@ function TaskEditor({ task }: { task: Task }) {
     <FormScreen
       title={t.task.edit}
       canSave={draft.title.trim() !== ''}
-      onSave={() => mutate((db) => updateTask(db, task.id, draft))}>
+      onSave={() => mutate((db) => updateTask(db, task, draft))}>
       {task.origin === 'agent' ? (
         <View style={styles.origin}>
           <Icon name="agent" color={theme.textMuted} size={14} />
@@ -77,20 +93,19 @@ function Notes({ taskId }: { taskId: string }) {
   const db = useSQLiteContext();
   const theme = useTheme();
   const { t, locale } = useI18n();
-  const { mutate } = usePlanner();
+  const { tasks, mutate } = usePlanner();
   const [notes, setNotes] = useState<TaskNote[]>([]);
   const [body, setBody] = useState('');
 
-  const refresh = useCallback(() => listNotes(db, taskId).then(setNotes), [db, taskId]);
+  // `tasks` is new after every write and every sync, and either can bring new entries.
   useEffect(() => {
-    refresh().catch((error: unknown) => Alert.alert(String(error)));
-  }, [refresh]);
+    listNotes(db, taskId)
+      .then(setNotes)
+      .catch((error: unknown) => Alert.alert(String(error)));
+  }, [db, taskId, tasks]);
 
   const add = async () => {
-    if (await mutate((database) => addNote(database, taskId, body))) {
-      setBody('');
-      await refresh();
-    }
+    if (await mutate((database) => addNote(database, taskId, body))) setBody('');
   };
 
   return (

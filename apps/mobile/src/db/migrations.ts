@@ -52,6 +52,25 @@ const MIGRATIONS = [
   CREATE INDEX task_notes_task ON task_notes (task_id, created_at);
   `,
   'ALTER TABLE tasks ADD COLUMN income INTEGER NOT NULL DEFAULT 0',
+  // The server guards uniqueness: rows arrive one by one, and halfway two can share a key.
+  `
+  DROP INDEX projects_key;
+  DROP INDEX tasks_external_key;
+
+  CREATE TABLE outbox (
+    table_name TEXT NOT NULL,
+    row_id     TEXT NOT NULL,
+    fields     TEXT,
+    version    INTEGER NOT NULL,
+    PRIMARY KEY (table_name, row_id)
+  ) WITHOUT ROWID;
+
+  CREATE TABLE sync_state (
+    database_id TEXT,
+    since       INTEGER NOT NULL
+  );
+  INSERT INTO sync_state (database_id, since) VALUES (NULL, 0);
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<void> {

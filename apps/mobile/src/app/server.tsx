@@ -3,19 +3,21 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, StyleSheet, TextInput } from 'react-native';
 
-import { fetchUsage, serverOrigin } from '@/api/server';
+import { fetchUsage, isWrongToken, serverOrigin } from '@/api/server';
 import { FormScreen } from '@/components/form-screen';
 import { NotificationSettings } from '@/components/notification-settings';
 import { Button, Divider, Section, Text } from '@/components/ui';
 import { useI18n } from '@/i18n';
 import { useConnection } from '@/state/connection';
+import { usePlanner } from '@/state/planner';
 import { space, useTheme } from '@/theme';
 
 /** Connects the app to the owner's server. Saves only what the server has accepted. */
 export default function ServerScreen() {
   const theme = useTheme();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { connection, setConnection } = useConnection();
+  const { syncStatus } = usePlanner();
   const [address, setAddress] = useState(connection?.url ?? '');
   const [token, setToken] = useState('');
   const url = serverOrigin(address);
@@ -29,8 +31,7 @@ export default function ServerScreen() {
       await setConnection(next);
       return true;
     } catch (error) {
-      const wrongToken = error instanceof Error && /HTTP 40[13]/.test(error.message);
-      Alert.alert(wrongToken ? t.server.wrongToken : t.server.unreachable);
+      Alert.alert(isWrongToken(error) ? t.server.wrongToken : t.server.unreachable);
       return false;
     }
   };
@@ -66,6 +67,19 @@ export default function ServerScreen() {
       <Text variant="small" color={theme.textMuted} style={styles.hint}>
         {t.server.hint}
       </Text>
+      {syncStatus ? (
+        <Text variant="small" color={theme.textMuted} style={styles.hint}>
+          {syncStatus.problem
+            ? t.sync[syncStatus.problem]
+            : syncStatus.syncedAt
+              ? t.sync.done(
+                  new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(
+                    syncStatus.syncedAt,
+                  ),
+                )
+              : t.sync.running}
+        </Text>
+      ) : null}
       {connection ? (
         <>
           <NotificationSettings connection={connection} />

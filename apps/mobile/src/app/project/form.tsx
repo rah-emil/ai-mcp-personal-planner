@@ -17,7 +17,8 @@ export default function ProjectFormScreen() {
   const { t } = useI18n();
   const { projects, mutate } = usePlanner();
   const { id } = useLocalSearchParams<{ id?: string }>();
-  const project = projects.find((candidate) => candidate.id === id);
+  // As it was when the form opened: only what the owner changes here is saved.
+  const [project] = useState(() => projects.find((candidate) => candidate.id === id));
   const [draft, setDraft] = useState<ProjectDraft>(() => ({
     name: project?.name ?? '',
     description: project?.description ?? '',
@@ -41,7 +42,7 @@ export default function ProjectFormScreen() {
       title={project ? t.projects.edit : t.projects.new}
       canSave={draft.name.trim() !== ''}
       onSave={() =>
-        mutate((db) => (project ? updateProject(db, project.id, draft) : createProject(db, draft)))
+        mutate((db) => (project ? updateProject(db, project, draft) : createProject(db, draft)))
       }>
       <Section>
         <TextInput

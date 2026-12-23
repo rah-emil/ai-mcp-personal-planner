@@ -35,8 +35,8 @@ export default function RootLayout() {
     <ThemeProvider value={navigationTheme}>
       <StatusBar style="auto" />
       <SQLiteProvider databaseName="planner.db" onInit={migrate}>
-        <PlannerProvider onReady={hideSplash}>
-          <ConnectionProvider>
+        <ConnectionProvider>
+          <PlannerProvider onReady={hideSplash}>
             <Stack screenOptions={{ headerShadowVisible: false, headerBackButtonDisplayMode: 'minimal' }}>
               <Stack.Screen name="(tabs)" options={{ headerShown: false, title: t.tabs.projects }} />
               <Stack.Screen name="project/[id]" options={{ title: '' }} />
@@ -48,8 +48,8 @@ export default function RootLayout() {
               <Stack.Screen name="usage-mark" options={modal} />
             </Stack>
             <NotificationHandler />
-          </ConnectionProvider>
-        </PlannerProvider>
+          </PlannerProvider>
+        </ConnectionProvider>
       </SQLiteProvider>
     </ThemeProvider>
   );

@@ -4,7 +4,7 @@ A personal planner that your AI agents can write to. Any agent that speaks MCP p
 
 It is self-hosted and designed to run entirely on the Cloudflare free plan. You own the data, and there is no shared server.
 
-> **Status: early.** The app stores tasks on the device, and the server collects token usage and can send push notifications. Task sync and the MCP server are designed but not built yet. See the [roadmap](#roadmap).
+> **Status: early.** The app works offline and syncs tasks with your server, which also collects token usage and can send push notifications. The MCP server for agents is designed but not built yet. See the [roadmap](#roadmap).
 
 ## What works now
 
@@ -125,7 +125,7 @@ Amounts are what the tokens would cost at API list prices. On a subscription you
 
 1. ✅ App with local storage
 2. ✅ Cloudflare Worker, D1, deployment from GitHub Actions, token usage and push delivery
-3. Offline-first sync
+3. ✅ Offline-first sync
 4. MCP server for agents
 5. Release build on a device
 

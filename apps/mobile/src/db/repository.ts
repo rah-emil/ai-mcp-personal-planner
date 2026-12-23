@@ -3,51 +3,20 @@ import { projectKey } from '@planner/shared';
 import { randomUUID } from 'expo-crypto';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-/** All SQL lives here, so stage 3 can add the sync outbox in one place. */
+import { insertRow, selectRows, updateRow } from './rows';
 
-const PROJECT_COLUMNS = `
-  id, key, name, description, color,
-  created_at AS createdAt, updated_at AS updatedAt, deleted_at AS deletedAt`;
+/** Reads and writes of the screens. Call the writes inside `transaction`. */
 
-const TASK_COLUMNS = `
-  id, project_id AS projectId, title, description, status, priority, income,
-  scheduled_on AS scheduledOn, due_on AS dueOn, urgent, important, origin,
-  agent_name AS agentName, external_key AS externalKey, completed_at AS completedAt,
-  created_at AS createdAt, updated_at AS updatedAt, deleted_at AS deletedAt`;
-
-type TaskRow = Omit<Task, 'urgent' | 'important'> & {
-  urgent: number | null;
-  important: number | null;
-};
-
-const toBoolean = (value: number | null) => (value === null ? null : value === 1);
-const toInteger = (value: boolean | null) => (value === null ? null : Number(value));
 const now = () => new Date().toISOString();
 
-export function listProjects(db: SQLiteDatabase): Promise<Project[]> {
-  return db.getAllAsync<Project>(
-    `SELECT ${PROJECT_COLUMNS} FROM projects WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE`,
-  );
-}
+export const listProjects = (db: SQLiteDatabase): Promise<Project[]> =>
+  selectRows(db, 'projects', 'deleted_at IS NULL ORDER BY name COLLATE NOCASE');
 
-export async function listTasks(db: SQLiteDatabase): Promise<Task[]> {
-  const rows = await db.getAllAsync<TaskRow>(
-    `SELECT ${TASK_COLUMNS} FROM tasks WHERE deleted_at IS NULL`,
-  );
-  return rows.map((row) => ({
-    ...row,
-    urgent: toBoolean(row.urgent),
-    important: toBoolean(row.important),
-  }));
-}
+export const listTasks = (db: SQLiteDatabase): Promise<Task[]> =>
+  selectRows(db, 'tasks', 'deleted_at IS NULL');
 
-export function listNotes(db: SQLiteDatabase, taskId: string): Promise<TaskNote[]> {
-  return db.getAllAsync<TaskNote>(
-    `SELECT id, task_id AS taskId, body, origin, agent_name AS agentName, created_at AS createdAt
-     FROM task_notes WHERE task_id = ? ORDER BY created_at DESC`,
-    taskId,
-  );
-}
+export const listNotes = (db: SQLiteDatabase, taskId: string): Promise<TaskNote[]> =>
+  selectRows(db, 'task_notes', 'task_id = ? ORDER BY created_at DESC', taskId);
 
 export interface ProjectDraft {
   name: string;
@@ -55,63 +24,67 @@ export interface ProjectDraft {
   color: ProjectColor;
 }
 
+/** The fields of `next` that differ from `current`. */
+export function difference<T extends object>(current: T, next: T): Partial<T> {
+  const fields = Object.keys(next) as (keyof T)[];
+  return Object.fromEntries(
+    fields.filter((field) => next[field] !== current[field]).map((field) => [field, next[field]]),
+  ) as Partial<T>;
+}
+
+const cleanProject = ({ name, description, color }: ProjectDraft): ProjectDraft => ({
+  name: name.trim(),
+  description: description.trim(),
+  color,
+});
+
+const cleanTask = (draft: TaskDraft): TaskDraft => ({
+  projectId: draft.projectId,
+  title: draft.title.trim(),
+  description: draft.description.trim(),
+  status: draft.status,
+  priority: draft.priority,
+  income: draft.income,
+  scheduledOn: draft.scheduledOn,
+  dueOn: draft.dueOn,
+  urgent: draft.urgent,
+  important: draft.important,
+});
+
 export async function createProject(db: SQLiteDatabase, draft: ProjectDraft): Promise<string> {
   const id = randomUUID();
   const time = now();
   const base = projectKey(draft.name) || id.slice(0, 8);
-  const taken = new Set(
-    (
-      await db.getAllAsync<{ key: string }>('SELECT key FROM projects WHERE deleted_at IS NULL')
-    ).map((row) => row.key),
-  );
+  const taken = new Set((await listProjects(db)).map((project) => project.key));
   let key = base;
   for (let suffix = 2; taken.has(key); suffix++) key = `${base.slice(0, 60)}-${suffix}`;
-  await db.runAsync(
-    `INSERT INTO projects (id, key, name, description, color, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  await insertRow(db, 'projects', {
     id,
     key,
-    draft.name.trim(),
-    draft.description.trim(),
-    draft.color,
-    time,
-    time,
-  );
+    ...cleanProject(draft),
+    createdAt: time,
+    updatedAt: time,
+    deletedAt: null,
+  });
   return id;
 }
 
 /** The key stays the same on rename: agents already refer to the project by it. */
-export async function updateProject(
-  db: SQLiteDatabase,
-  id: string,
-  draft: ProjectDraft,
-): Promise<void> {
-  await db.runAsync(
-    'UPDATE projects SET name = ?, description = ?, color = ?, updated_at = ? WHERE id = ?',
-    draft.name.trim(),
-    draft.description.trim(),
-    draft.color,
-    now(),
-    id,
-  );
+export async function updateProject(db: SQLiteDatabase, project: Project, draft: ProjectDraft) {
+  const current: ProjectDraft = {
+    name: project.name,
+    description: project.description,
+    color: project.color,
+  };
+  await updateRow(db, 'projects', project.id, difference(current, cleanProject(draft)));
 }
 
 export async function deleteProject(db: SQLiteDatabase, id: string): Promise<void> {
-  const time = now();
-  await db.withTransactionAsync(async () => {
-    await db.runAsync(
-      'UPDATE tasks SET deleted_at = ?, updated_at = ? WHERE project_id = ? AND deleted_at IS NULL',
-      time,
-      time,
-      id,
-    );
-    await db.runAsync(
-      'UPDATE projects SET deleted_at = ?, updated_at = ? WHERE id = ?',
-      time,
-      time,
-      id,
-    );
-  });
+  const deletedAt = now();
+  for (const task of await selectRows(db, 'tasks', 'project_id = ? AND deleted_at IS NULL', id)) {
+    await updateRow(db, 'tasks', task.id, { deletedAt });
+  }
+  await updateRow(db, 'projects', id, { deletedAt });
 }
 
 export async function createTask(
@@ -121,57 +94,30 @@ export async function createTask(
 ): Promise<string> {
   const id = randomUUID();
   const time = now();
-  await db.runAsync(
-    `INSERT INTO tasks (id, project_id, title, description, status, priority, income, scheduled_on,
-       due_on, urgent, important, origin, agent_name, completed_at, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  await insertRow(db, 'tasks', {
     id,
-    draft.projectId,
-    draft.title.trim(),
-    draft.description.trim(),
-    draft.status,
-    draft.priority,
-    draft.income,
-    draft.scheduledOn,
-    draft.dueOn,
-    toInteger(draft.urgent),
-    toInteger(draft.important),
-    source.origin,
-    source.agentName,
-    draft.status === 'done' ? time : null,
-    time,
-    time,
-  );
+    ...cleanTask(draft),
+    ...source,
+    externalKey: null,
+    completedAt: draft.status === 'done' ? time : null,
+    createdAt: time,
+    updatedAt: time,
+    deletedAt: null,
+  });
   return id;
 }
 
-export async function updateTask(db: SQLiteDatabase, id: string, draft: TaskDraft): Promise<void> {
-  const time = now();
-  await db.runAsync(
-    `UPDATE tasks SET project_id = ?, title = ?, description = ?, status = ?, priority = ?,
-       income = ?, scheduled_on = ?, due_on = ?, urgent = ?, important = ?,
-       completed_at = CASE WHEN ? = 'done' THEN COALESCE(completed_at, ?) END, updated_at = ?
-     WHERE id = ?`,
-    draft.projectId,
-    draft.title.trim(),
-    draft.description.trim(),
-    draft.status,
-    draft.priority,
-    draft.income,
-    draft.scheduledOn,
-    draft.dueOn,
-    toInteger(draft.urgent),
-    toInteger(draft.important),
-    draft.status,
-    time,
-    time,
-    id,
-  );
+/** Saves only what differs between `task`, as it was shown, and `draft`. */
+export async function updateTask(db: SQLiteDatabase, task: Task, draft: TaskDraft): Promise<void> {
+  const changes = difference<TaskDraft>(cleanTask(task), cleanTask(draft));
+  const completed = changes.status && {
+    completedAt: changes.status === 'done' ? now() : null,
+  };
+  await updateRow(db, 'tasks', task.id, { ...changes, ...completed });
 }
 
 export async function deleteTask(db: SQLiteDatabase, id: string): Promise<void> {
-  const time = now();
-  await db.runAsync('UPDATE tasks SET deleted_at = ?, updated_at = ? WHERE id = ?', time, time, id);
+  await updateRow(db, 'tasks', id, { deletedAt: now() });
 }
 
 export async function addNote(
@@ -180,14 +126,11 @@ export async function addNote(
   body: string,
   source: Pick<TaskNote, 'origin' | 'agentName'> = { origin: 'user', agentName: null },
 ): Promise<void> {
-  await db.runAsync(
-    `INSERT INTO task_notes (id, task_id, body, origin, agent_name, created_at)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-    randomUUID(),
+  await insertRow(db, 'task_notes', {
+    id: randomUUID(),
     taskId,
-    body.trim(),
-    source.origin,
-    source.agentName,
-    now(),
-  );
+    body: body.trim(),
+    ...source,
+    createdAt: now(),
+  });
 }

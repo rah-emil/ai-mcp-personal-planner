@@ -1,4 +1,4 @@
-import type { Device, UsageMark, UsageReport } from '@planner/shared';
+import type { Device, SyncRequest, SyncResponse, UsageMark, UsageReport } from '@planner/shared';
 import * as SecureStore from 'expo-secure-store';
 
 /** The owner's own server. The address and token live in the Keychain, never in the bundle. */
@@ -40,6 +40,17 @@ async function request(connection: Connection, path: string, init?: RequestInit)
   });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response;
+}
+
+export const isWrongToken = (error: unknown) =>
+  error instanceof Error && /^HTTP 40[13]$/.test(error.message);
+
+export async function exchangeChanges(
+  connection: Connection,
+  changes: SyncRequest,
+): Promise<SyncResponse> {
+  const init = { method: 'POST', body: JSON.stringify(changes) };
+  return (await (await request(connection, '/v1/sync', init)).json()) as SyncResponse;
 }
 
 export async function fetchUsage(
