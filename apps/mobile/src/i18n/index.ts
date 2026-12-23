@@ -1,3 +1,4 @@
+import { clockToLocalDate } from '@planner/shared';
 import { useCalendars, useLocales } from 'expo-localization';
 
 import { en, type Strings } from './en';
@@ -23,4 +24,11 @@ export function formatDay(
 ): string {
   const text = new Intl.DateTimeFormat(locale, options).format(day);
   return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1);
+}
+
+/** `HH:MM` the way the language writes it: 15:00 or 3:00 PM. */
+export function formatTime(time: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(
+    clockToLocalDate(time),
+  );
 }

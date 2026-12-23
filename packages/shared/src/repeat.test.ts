@@ -25,6 +25,7 @@ const task = (values: Partial<Task> = {}): Task => ({
   priority: 'medium',
   income: 0,
   scheduledOn: FRIDAY,
+  scheduledTime: null,
   dueOn: null,
   repeat: 'FREQ=DAILY',
   timesPerDay: 1,

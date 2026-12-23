@@ -39,6 +39,16 @@ export function dayToLocalDate(day: string): Date {
   return new Date(`${day}T12:00:00`);
 }
 
+/** The time of day of a moment in the device's own time zone, `HH:MM`. */
+export function localClock(date: Date): string {
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** Some day at this local time, for time pickers and `Intl` formatting. */
+export function clockToLocalDate(time: string): Date {
+  return new Date(`2000-01-01T${time}:00`);
+}
+
 export function addDays(day: string, amount: number): string {
   return fromUtc(new Date(toUtc(day).getTime() + amount * DAY_MS));
 }

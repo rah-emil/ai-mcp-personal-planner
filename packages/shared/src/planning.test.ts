@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Task } from './domain';
-import { compareTasks, groupByDay, groupByQuadrant, planDay, quadrantOf } from './planning';
+import {
+  compareTasks,
+  groupByDay,
+  groupByQuadrant,
+  planDay,
+  quadrantOf,
+  repeatsByDay,
+} from './planning';
 
 const TODAY = '2026-03-10';
 let nextId = 0;
@@ -15,6 +22,7 @@ function task(overrides: Partial<Task> = {}): Task {
     priority: 'medium',
     income: 0,
     scheduledOn: null,
+    scheduledTime: null,
     dueOn: null,
     urgent: null,
     important: null,
@@ -101,7 +109,7 @@ it('puts income between priority and date', () => {
 it('puts income before priority inside a quadrant, without moving tasks between quadrants', () => {
   const highest = task({ priority: 'highest', dueOn: TODAY });
   const paying = task({ priority: 'high', income: 2, dueOn: TODAY });
-  const payingLater = task({ income: 4 });
+  const payingLater = task({ income: 4, dueOn: '2026-04-01' });
   const groups = groupByQuadrant([highest, paying, payingLater], TODAY);
   expect(groups.do).toEqual([paying, highest]);
   expect(groups.drop).toEqual([payingLater]);
@@ -128,9 +136,50 @@ it('groups by the planned day before the deadline and skips closed tasks', () =>
 
 it('leaves closed tasks out of the matrix', () => {
   const open = (['todo', 'in_progress', 'needs_input', 'in_review'] as const).map((status) =>
-    task({ status }),
+    task({ status, dueOn: '2026-04-01' }),
   );
-  const closed = [task({ status: 'done' }), task({ status: 'cancelled' })];
+  const closed = (['done', 'cancelled'] as const).map((status) => task({ status, dueOn: TODAY }));
   const groups = groupByQuadrant([...open, ...closed], TODAY);
   expect(new Set(groups.drop)).toEqual(new Set(open));
+});
+
+it('leaves tasks without a date out of the matrix', () => {
+  const planned = task({ priority: 'high', scheduledOn: TODAY });
+  const deadline = task({ priority: 'high', dueOn: TODAY });
+  const undated = task({ priority: 'high', urgent: true });
+  const groups = groupByQuadrant([planned, deadline, undated], TODAY);
+  expect(new Set(Object.values(groups).flat())).toEqual(new Set([planned, deadline]));
+});
+
+describe('time of day', () => {
+  const evening = task({ priority: 'highest', scheduledOn: TODAY, scheduledTime: '18:30' });
+  const morning = task({ priority: 'low', scheduledOn: TODAY, scheduledTime: '09:05' });
+  const anyTime = task({ priority: 'high', scheduledOn: TODAY });
+  const lessImportant = task({ priority: 'lowest', scheduledOn: TODAY });
+
+  it('orders a day by time, then the rest by priority', () => {
+    // It was planned for the morning of another day, so today it has no time.
+    const slipped = task({ scheduledOn: '2026-03-09', scheduledTime: '08:00', dueOn: TODAY });
+    const plan = planDay([lessImportant, slipped, evening, anyTime, morning], TODAY);
+    expect(plan.today).toEqual([morning, evening, anyTime, slipped, lessImportant]);
+    expect(groupByDay([lessImportant, evening, anyTime, morning]).get(TODAY)).toEqual([
+      morning,
+      evening,
+      anyTime,
+      lessImportant,
+    ]);
+  });
+
+  it('keeps the time of a task that repeats', () => {
+    const daily = { ...evening, repeat: 'FREQ=DAILY' };
+    const earlier = { ...morning, repeat: 'FREQ=DAILY' };
+    const [tomorrow] = repeatsByDay([daily, earlier], TODAY, TODAY, '2026-03-11');
+    expect(tomorrow).toMatchObject([
+      '2026-03-11',
+      [
+        { id: earlier.id, scheduledOn: '2026-03-11', scheduledTime: '09:05' },
+        { id: daily.id, scheduledOn: '2026-03-11', scheduledTime: '18:30' },
+      ],
+    ]);
+  });
 });

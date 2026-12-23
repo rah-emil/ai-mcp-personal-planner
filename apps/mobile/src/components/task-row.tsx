@@ -1,9 +1,9 @@
-import { dayToLocalDate, type Task } from '@planner/shared';
+import { compareTimes, dayToLocalDate, timeOn, type Task } from '@planner/shared';
 import { router } from 'expo-router';
 import { Fragment } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { formatDay, useI18n } from '@/i18n';
+import { formatDay, formatTime, useI18n } from '@/i18n';
 import { usePlanner } from '@/state/planner';
 import { space, useTheme } from '@/theme';
 
@@ -14,12 +14,22 @@ import { RepeatLabel, useRepeatTexts } from './repeat-label';
 import { StatusLabel } from './status-label';
 import { Divider, Text } from './ui';
 
-/** `repeats` are open tasks that will come up again on the day the list is for. */
-export function TaskList({ tasks, repeats = [] }: { tasks: Task[]; repeats?: Task[] }) {
-  return [...tasks, ...repeats].map((task, index) => (
+/** `day` is the day the list is for, and `repeats` are tasks that will come up again on it. */
+export function TaskList({
+  tasks,
+  day,
+  repeats = [],
+}: {
+  tasks: Task[];
+  day?: string;
+  repeats?: Task[];
+}) {
+  const rows =
+    day && repeats.length > 0 ? [...tasks, ...repeats].sort(compareTimes(day)) : tasks;
+  return rows.map((task, index) => (
     <Fragment key={task.id}>
       {index > 0 ? <Divider /> : null}
-      {index < tasks.length ? <TaskRow task={task} /> : <RepeatRow task={task} />}
+      {repeats.includes(task) ? <RepeatRow task={task} /> : <TaskRow task={task} day={day} />}
     </Fragment>
   ));
 }
@@ -30,24 +40,27 @@ const openTask = (task: Task) =>
 /** Nothing to tick off yet: the task itself is on an earlier day. */
 function RepeatRow({ task }: { task: Task }) {
   const theme = useTheme();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const time =
+    task.scheduledOn && task.scheduledTime ? formatTime(task.scheduledTime, locale) : null;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${task.title}, ${t.repeat.title}`}
+      accessibilityLabel={[time, task.title, t.repeat.title].filter(Boolean).join(', ')}
       onPress={() => openTask(task)}
       style={({ pressed }) => [styles.repeat, { opacity: pressed ? 0.6 : 1 }]}>
       <View style={styles.repeatIcon}>
         <Icon name="repeat" color={theme.textMuted} size={15} />
       </View>
       <Text numberOfLines={1} color={theme.textMuted} style={styles.repeatTitle}>
+        {time ? <Text color={theme.textMuted} style={styles.time}>{`${time}  `}</Text> : null}
         {task.title}
       </Text>
     </Pressable>
   );
 }
 
-function TaskRow({ task }: { task: Task }) {
+function TaskRow({ task, day }: { task: Task; day?: string }) {
   const theme = useTheme();
   const { t, locale } = useI18n();
   const { projects, today, toggleDone } = usePlanner();
@@ -59,6 +72,18 @@ function TaskRow({ task }: { task: Task }) {
   const due =
     task.dueOn && !closed
       ? `${t.task.due}: ${formatDay(dayToLocalDate(task.dueOn), locale, { day: 'numeric', month: 'short' })}`
+      : null;
+  // On another day than the one of the list, a time alone would mislead.
+  const planned =
+    task.scheduledOn && task.scheduledTime && !closed
+      ? [
+          day && timeOn(task, day)
+            ? null
+            : formatDay(dayToLocalDate(task.scheduledOn), locale, { day: 'numeric', month: 'short' }),
+          formatTime(task.scheduledTime, locale),
+        ]
+          .filter(Boolean)
+          .join(', ')
       : null;
 
   return (
@@ -81,6 +106,7 @@ function TaskRow({ task }: { task: Task }) {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={[
+          planned,
           task.title,
           `${t.task.priority}: ${t.priorities[task.priority]}`,
           task.income > 0 ? t.task.incomeLevel(task.income) : null,
@@ -102,6 +128,11 @@ function TaskRow({ task }: { task: Task }) {
             {task.title}
           </Text>
           <View style={styles.meta}>
+            {planned ? (
+              <Text variant="small" color={theme.accent} style={styles.time}>
+                {planned}
+              </Text>
+            ) : null}
             <IncomeLabel income={task.income} />
             <StatusLabel status={task.status} />
             {project ? (
@@ -149,6 +180,7 @@ const styles = StyleSheet.create({
   repeat: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingRight: space.l },
   repeatIcon: { width: 52, alignItems: 'center' },
   repeatTitle: { flex: 1 },
+  time: { fontWeight: '700', fontVariant: ['tabular-nums'] },
   texts: { flex: 1, gap: 3 },
   closed: { textDecorationLine: 'line-through' },
   meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10 },

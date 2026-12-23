@@ -27,6 +27,7 @@ const task = (values: Partial<Task> = {}): Task => ({
   priority: 'medium',
   income: 2,
   scheduledOn: null,
+  scheduledTime: null,
   dueOn: '2026-01-12',
   repeat: null,
   timesPerDay: 1,
@@ -82,7 +83,7 @@ describe('POST /v1/sync', () => {
 
   it('accepts an app from before repeating tasks and keeps how the task repeats', async () => {
     const row = task();
-    const { repeat, timesPerDay, timesDone, ...old } = row;
+    const { repeat, timesPerDay, timesDone, scheduledTime, ...old } = row;
     await exchange({ tasks: [{ row: old as Task, fields: null }] });
     await agentSets(row.id, "repeat = 'FREQ=DAILY', times_per_day = 3");
     const edited = { ...old, title: 'New', updatedAt: T2 } as Task;

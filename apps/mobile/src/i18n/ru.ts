@@ -41,7 +41,7 @@ export const ru: Strings = {
     free: 'Задач нет',
   },
   matrix: {
-    hint: 'Важные — с высоким приоритетом, срочные — со сроком в ближайшие 2 дня. В задаче оба признака можно задать вручную.',
+    hint: 'Здесь только задачи с датой. Важные — с высоким приоритетом, срочные — со сроком в ближайшие 2 дня. В задаче оба признака можно задать вручную.',
     empty: 'Пусто',
   },
   quadrants: {
@@ -157,6 +157,7 @@ export const ru: Strings = {
     noIncome: 'Нет',
     incomeLevel: (level: number) => `Доход: ${level} из 4`,
     scheduledOn: 'Запланировано на',
+    scheduledTime: 'Время',
     dueOn: 'Срок',
     urgent: 'Срочно',
     important: 'Важно',
@@ -165,6 +166,7 @@ export const ru: Strings = {
     no: 'Нет',
     setDate: 'Указать',
     clearDate: 'Убрать дату',
+    clearTime: 'Убрать время',
     notes: 'Журнал',
     notePlaceholder: 'Добавить запись',
     you: 'Вы',

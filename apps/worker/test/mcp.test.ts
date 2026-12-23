@@ -197,6 +197,20 @@ describe('tasks', () => {
     expect(await titles('обновить')).toEqual(['Обновить GitHub Actions']);
   });
 
+  it('keeps a time only together with the planned day', async () => {
+    const { id } = await add({ title: 'Call', scheduledOn: '2027-01-08', scheduledTime: '14:30' });
+    const [task] = await tool('find_tasks', { query: 'Call' });
+    expect(task).toMatchObject({ scheduledOn: '2027-01-08', scheduledTime: '14:30' });
+    expect((await phone()).tasks).toMatchObject([{ scheduledTime: '14:30' }]);
+
+    await add({ id, scheduledOn: '2027-01-09' });
+    expect(await tool('get_task', { id })).toMatchObject({ scheduledTime: '14:30' });
+    await add({ id, scheduledOn: null });
+    expect(await tool('get_task', { id })).not.toHaveProperty('scheduledTime');
+    expect((await add({ id, scheduledTime: '10:00' })).refused).toContain('scheduledOn');
+    expect((await add({ title: 'Call 2', scheduledTime: '10:00' })).refused).toContain('scheduledOn');
+  });
+
   it("shows the owner's plan in the owner's time zone", async () => {
     // 23:30 in UTC is already the next day in Athens.
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-01-10T23:30:00Z') });

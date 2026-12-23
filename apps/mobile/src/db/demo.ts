@@ -14,6 +14,7 @@ export async function loadDemoData(db: SQLiteDatabase, today: string, russian: b
     priority: 'medium',
     income: 0,
     scheduledOn: null,
+    scheduledTime: null,
     dueOn: null,
     repeat: null,
     timesPerDay: 1,
@@ -47,6 +48,7 @@ export async function loadDemoData(db: SQLiteDatabase, today: string, russian: b
       priority: 'highest',
       income: 4,
       scheduledOn: today,
+      scheduledTime: '15:00',
       dueOn: today,
     }),
     by('claude-code'),
@@ -89,6 +91,7 @@ export async function loadDemoData(db: SQLiteDatabase, today: string, russian: b
       priority: 'high',
       income: 1,
       scheduledOn: addDays(today, 1),
+      scheduledTime: '10:30',
       dueOn: addDays(today, 2),
     }),
   );
