@@ -1,0 +1,12 @@
+# Copy to .dev.vars. Any long random strings: `openssl rand -hex 32`
+# The app on the phone
+APP_TOKEN=
+# Agents and the usage collector
+AGENT_TOKEN=
+
+# Optional: push notifications through Apple. The key is the text of the .p8 file in double quotes.
+# APNS_KEY="-----BEGIN PRIVATE KEY-----
+# ...
+# -----END PRIVATE KEY-----"
+# APNS_KEY_ID=
+# APNS_TEAM_ID=

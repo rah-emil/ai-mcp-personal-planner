@@ -1,1 +1,148 @@
-# ai-mcp-personal-planner
+# AI MCP Personal Planner
+
+A personal planner that your AI agents can write to. Any agent that speaks MCP publishes tasks with priorities and context, whether it is Claude, Codex or Gemini; you plan them on your iPhone by day, week, month or Eisenhower matrix.
+
+It is self-hosted and designed to run entirely on the Cloudflare free plan. You own the data, and there is no shared server.
+
+> **Status: early.** The app stores tasks on the device, and the server collects token usage and can send push notifications. Task sync and the MCP server are designed but not built yet. See the [roadmap](#roadmap).
+
+## What works now
+
+- **Waiting for you**: tasks where an agent needs your decision, or has work ready for review, come first
+- **Today**: carried over, planned, undated and completed tasks
+- **Calendar**: week list and month grid
+- **Eisenhower matrix**: quadrants follow priority and deadline, with manual overrides
+- **Income rating**: `$` to `$$$$` shows how close a task brings you to income, and sorts tasks inside a quadrant
+- **Projects**: a project filter on every view
+- Jira-style priorities, statuses, task context and a log on every task
+- **Usage**: where your AI tokens go, by day, project, session, model, agent and skill, with marks to see whether a change helped
+- English and Russian, light and dark
+
+## Run it
+
+You need macOS with Xcode, CocoaPods, Node.js 22.18 or later, and pnpm.
+
+```bash
+git clone https://github.com/rah-emil/ai-mcp-personal-planner.git
+cd ai-mcp-personal-planner
+pnpm install
+pnpm ios
+```
+
+The first build takes several minutes. On an empty planner, tap **Load sample tasks** to look around.
+
+### On your iPhone
+
+1. Copy `apps/mobile/.env.example` to `apps/mobile/.env`, then set your own bundle ID and Apple team ID.
+2. Connect the iPhone and turn on Developer Mode (Settings → Privacy & Security).
+3. Run `pnpm ios:device`.
+
+With a free Apple ID the app stops opening after 7 days, until you install it again. The paid Apple Developer Program removes that limit.
+
+## Deploy your own server
+
+The server is one Cloudflare Worker with a D1 database. You need a domain in your Cloudflare account.
+
+1. Create the database and note its ID:
+
+   ```bash
+   pnpm --filter @planner/worker exec wrangler d1 create planner
+   ```
+
+2. In your fork, create the GitHub environment `production` (Settings → Environments) and allow deployments from `master` only.
+3. Add its **variables**: `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID`, and `PLANNER_DOMAIN`, for example `planner.example.com`.
+4. Add its **secrets**:
+   - `CLOUDFLARE_API_TOKEN`: create an [account API token](https://dash.cloudflare.com/?to=/:account/api-tokens) from the **Edit Cloudflare Workers** template, add D1: Edit, and limit it to your account and zone
+   - `APP_TOKEN` for the app and `AGENT_TOKEN` for agents. Use a different value for each:
+
+   ```bash
+   openssl rand -hex 32
+   ```
+
+5. Run the **Deploy** workflow. After that, every push to `master` that passes CI is deployed: migrations first, then the Worker.
+
+Open `https://planner.example.com/health` to check it. In the app, open **Usage** and enter the address and `APP_TOKEN`.
+
+## Push notifications
+
+Optional. The server sends them straight to Apple, so no other service sees the text. You get one when an agent:
+
+- needs your decision or has work to review, at any priority
+- creates a task or adds a message to one, from medium priority up
+
+If you do not respond, one reminder comes after 3 hours, then a list every morning at 9. There are no reminders at night. Until the MCP server is built, only the test notification can be sent.
+
+Apple allows push only with a paid Apple Developer team. You do not need to publish the app: a build installed from your own Mac is enough.
+
+1. In your Apple Developer account, open [Keys](https://developer.apple.com/account/resources/authkeys/list) and create a key with **Apple Push Notifications service**. Choose the **Sandbox** environment, and **Topic Specific** with your bundle ID so that the key cannot reach other apps of the team. The bundle ID appears there once it is registered, for example by the first build on your iPhone.
+2. Add three more **secrets** to the `production` environment, then run **Deploy** again:
+   - `APNS_KEY`: the full text of the `.p8` file. Apple lets you download it only once
+   - `APNS_KEY_ID`: the ID of the key
+   - `APNS_TEAM_ID`: your team ID
+3. Set `APP_PUSH=1` in `apps/mobile/.env`, then create the iOS project again and install the app:
+
+   ```bash
+   pnpm --filter @planner/mobile exec expo prebuild -p ios
+   ```
+
+   ```bash
+   pnpm ios:device
+   ```
+
+4. In the app, open **Usage**, then the server settings. Turn notifications on and send a test.
+
+## Token usage
+
+A small collector on your computer reads the logs your agents already write. It sends token counts and the names of projects, sessions, models, agents and skills. Message text never leaves the computer.
+
+See your last 14 days without a server:
+
+```bash
+pnpm collect report
+```
+
+Connect it to your server; it asks for `AGENT_TOKEN`:
+
+```bash
+pnpm collect setup https://planner.example.com
+```
+
+Then send usage every 15 minutes:
+
+```bash
+pnpm collect install
+```
+
+| Tool | Supported |
+| --- | --- |
+| Claude Code | ✅ |
+| Codex | ✅ |
+| Others | Add a reader in `apps/collector/src/sources` |
+
+Amounts are what the tokens would cost at API list prices. On a subscription you do not pay them, but they make models and kinds of tokens comparable. Cloud sessions are not counted, because they leave no logs on your computer.
+
+## Roadmap
+
+1. ✅ App with local storage
+2. ✅ Cloudflare Worker, D1, deployment from GitHub Actions, token usage and push delivery
+3. Offline-first sync
+4. MCP server for agents
+5. Release build on a device
+
+The full design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (in Russian).
+
+## Development
+
+| Command | What it does |
+| --- | --- |
+| `pnpm mobile` | Start Metro for an installed build |
+| `pnpm server` | Run the server on localhost; copy `apps/worker/.dev.vars.example` to `.dev.vars` first |
+| `pnpm typecheck` | Check types in every package |
+| `pnpm lint` | Lint the app |
+| `pnpm test` | Run the unit tests |
+
+Never commit keys, domains or account IDs. Every personal value comes from an ignored `.env` file or from GitHub Environments.
+
+## License
+
+[MIT](LICENSE)

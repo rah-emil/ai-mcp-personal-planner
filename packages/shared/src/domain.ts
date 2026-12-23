@@ -1,0 +1,120 @@
+import { z } from 'zod';
+
+/**
+ * The domain model shared by the app, the REST API and the MCP server.
+ * Rows look the same in SQLite on the phone and in D1 on Cloudflare.
+ */
+
+export const PRIORITIES = ['highest', 'high', 'medium', 'low', 'lowest'] as const;
+/**
+ * `needs_input`: work has stopped until the owner decides or answers something.
+ * `in_review`: the result is ready and needs the owner's approval.
+ */
+export const STATUSES = [
+  'todo',
+  'in_progress',
+  'needs_input',
+  'in_review',
+  'done',
+  'cancelled',
+] as const;
+/** How close a task brings the owner to income, shown as that many `$`. 0 means it does not. */
+export const INCOME_LEVELS = [0, 1, 2, 3, 4] as const;
+export const ORIGINS = ['user', 'agent'] as const;
+export const PROJECT_COLORS = [
+  'indigo',
+  'teal',
+  'orange',
+  'pink',
+  'green',
+  'purple',
+  'brown',
+  'gray',
+] as const;
+
+export const prioritySchema = z.enum(PRIORITIES);
+export const statusSchema = z.enum(STATUSES);
+export const incomeSchema = z.literal(INCOME_LEVELS);
+export const originSchema = z.enum(ORIGINS);
+export const projectColorSchema = z.enum(PROJECT_COLORS);
+
+/** A calendar day in the owner's time zone, `YYYY-MM-DD`. Never a timestamp. */
+export const isoDateSchema = z.iso.date();
+/** A moment in UTC, `YYYY-MM-DDTHH:mm:ss.sssZ`. */
+export const isoDateTimeSchema = z.iso.datetime();
+
+const syncFields = {
+  createdAt: isoDateTimeSchema,
+  updatedAt: isoDateTimeSchema,
+  /** Deletions are soft so that they can reach every device. */
+  deletedAt: isoDateTimeSchema.nullable(),
+};
+
+export const projectSchema = z.object({
+  id: z.uuid(),
+  /** Stable identifier agents use to find the project, e.g. `personal-planner`. */
+  key: z.string().min(1).max(64),
+  name: z.string().trim().min(1).max(120),
+  description: z.string().max(4000),
+  color: projectColorSchema,
+  ...syncFields,
+});
+
+export const taskSchema = z.object({
+  id: z.uuid(),
+  projectId: z.uuid().nullable(),
+  title: z.string().trim().min(1).max(200),
+  /** Short context: why the task exists and what done looks like. */
+  description: z.string().max(8000),
+  status: statusSchema,
+  priority: prioritySchema,
+  income: incomeSchema,
+  /** The day the owner plans to work on it. */
+  scheduledOn: isoDateSchema.nullable(),
+  /** The deadline. */
+  dueOn: isoDateSchema.nullable(),
+  /** Manual Eisenhower override; `null` derives the value (see `planning.ts`). */
+  urgent: z.boolean().nullable(),
+  important: z.boolean().nullable(),
+  origin: originSchema,
+  /** Which agent created the task, e.g. `codex` or `claude-code`. */
+  agentName: z.string().max(80).nullable(),
+  /** Idempotency key: the same agent key in a project always means the same task. */
+  externalKey: z.string().max(200).nullable(),
+  completedAt: isoDateTimeSchema.nullable(),
+  ...syncFields,
+});
+
+/** An append-only log entry on a task: progress, a decision, a link. */
+export const taskNoteSchema = z.object({
+  id: z.uuid(),
+  taskId: z.uuid(),
+  body: z.string().trim().min(1).max(8000),
+  origin: originSchema,
+  agentName: z.string().max(80).nullable(),
+  createdAt: isoDateTimeSchema,
+});
+
+export type Priority = z.infer<typeof prioritySchema>;
+export type Income = z.infer<typeof incomeSchema>;
+export type Status = z.infer<typeof statusSchema>;
+export type Origin = z.infer<typeof originSchema>;
+export type ProjectColor = z.infer<typeof projectColorSchema>;
+export type Project = z.infer<typeof projectSchema>;
+export type Task = z.infer<typeof taskSchema>;
+export type TaskNote = z.infer<typeof taskNoteSchema>;
+
+/** The fields a person edits in the task form. */
+export type TaskDraft = Pick<
+  Task,
+  | 'projectId'
+  | 'title'
+  | 'description'
+  | 'status'
+  | 'priority'
+  | 'income'
+  | 'scheduledOn'
+  | 'dueOn'
+  | 'urgent'
+  | 'important'
+>;

@@ -1,0 +1,34 @@
+node_modules/
+
+# Secrets and per-user settings: never commit these
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
+*.jks
+
+# Expo and generated native projects
+.expo/
+expo-env.d.ts
+dist/
+web-build/
+apps/mobile/ios/
+apps/mobile/android/
+.metro-health-check*
+
+# Cloudflare
+.wrangler/
+wrangler.deploy.jsonc
+worker-configuration.d.ts
+
+*.tsbuildinfo
+coverage/
+*.log
+.DS_Store
