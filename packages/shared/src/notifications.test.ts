@@ -43,7 +43,7 @@ it('accepts only tokens that are safe in a URL and real time zones', () => {
     environment: 'sandbox',
     bundleId: 'com.example.planner',
     locale: 'ru',
-    timeZone: 'Asia/Nicosia',
+    timeZone: 'Europe/Athens',
   };
   expect(deviceSchema.safeParse(device).success).toBe(true);
   expect(deviceSchema.safeParse({ ...device, token: `${'a'.repeat(64)}/../x` }).success).toBe(false);

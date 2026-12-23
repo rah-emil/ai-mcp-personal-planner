@@ -74,8 +74,8 @@ The server is one Cloudflare Worker with a D1 database. You need a domain in you
    ```
 
 2. In your fork, create the GitHub environment `production` (Settings → Environments) and allow deployments from `master` only.
-3. Add its **variables**: `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID`, and `PLANNER_DOMAIN`, for example `planner.example.com`.
-4. Add its **secrets**:
+3. Add its **secrets**. Do not use variables: GitHub shows them in the logs, which everyone can read in a public repository.
+   - `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID`, and `PLANNER_DOMAIN`, for example `planner.example.com`
    - `CLOUDFLARE_API_TOKEN`: create an [account API token](https://dash.cloudflare.com/?to=/:account/api-tokens) from the **Edit Cloudflare Workers** template, add D1: Edit, and limit it to your account and zone
    - `APP_TOKEN` for the app and `AGENT_TOKEN` for agents. Use a different value for each:
 
@@ -83,7 +83,7 @@ The server is one Cloudflare Worker with a D1 database. You need a domain in you
    openssl rand -hex 32
    ```
 
-5. Run the **Deploy** workflow. After that, every push to `master` that passes CI is deployed: migrations first, then the Worker.
+4. Run the **Deploy** workflow. After that, every push to `master` that passes CI is deployed: migrations first, then the Worker.
 
 Open `https://planner.example.com/health` to check it. In the app, open **Usage** and enter the address and `APP_TOKEN`.
 
