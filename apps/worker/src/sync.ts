@@ -18,7 +18,8 @@ export const REV = '(SELECT rev FROM sync_state)';
 
 type Columns = Record<string, string>;
 
-const select = (columns: Columns) =>
+/** Selects the columns under the names of the fields. */
+export const select = (columns: Columns) =>
   Object.entries(columns)
     .map(([field, column]) => `${column} AS ${field}`)
     .join(', ');
@@ -103,8 +104,14 @@ const SQL = {
   ],
 };
 
-type TaskRow = Omit<Task, 'urgent' | 'important'> & Record<'urgent' | 'important', number | null>;
+export type TaskRow = Omit<Task, 'urgent' | 'important'> & Record<'urgent' | 'important', number | null>;
 const toBoolean = (value: number | null) => (value === null ? null : value === 1);
+/** SQLite has no booleans. */
+export const toTask = <T extends TaskRow>(row: T) => ({
+  ...row,
+  urgent: toBoolean(row.urgent),
+  important: toBoolean(row.important),
+});
 
 export async function sync(db: D1Database, request: SyncRequest): Promise<SyncResponse> {
   const state = await db
@@ -157,11 +164,7 @@ export async function sync(db: D1Database, request: SyncRequest): Promise<SyncRe
     rev: page.rev,
     more: page.count === SYNC_PULL_LIMIT,
     projects: projects.results as Project[],
-    tasks: (tasks.results as TaskRow[]).map((row) => ({
-      ...row,
-      urgent: toBoolean(row.urgent),
-      important: toBoolean(row.important),
-    })),
+    tasks: (tasks.results as TaskRow[]).map(toTask),
     notes: notes.results as TaskNote[],
   };
 }

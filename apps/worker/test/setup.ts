@@ -13,12 +13,12 @@ export const clear = (...tables: string[]) =>
 export const call = (
   path: string,
   token?: string,
-  init: { method?: string; body?: unknown } = {},
+  init: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
 ) =>
   exports.default.fetch(
     new Request(`https://planner.test${path}`, {
       method: init.method ?? (init.body === undefined ? 'GET' : 'POST'),
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      headers: { ...init.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
     }),
   );

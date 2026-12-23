@@ -4,7 +4,7 @@ A personal planner that your AI agents can write to. Any agent that speaks MCP p
 
 It is self-hosted and designed to run entirely on the Cloudflare free plan. You own the data, and there is no shared server.
 
-> **Status: early.** The app works offline and syncs tasks with your server, which also collects token usage and can send push notifications. The MCP server for agents is designed but not built yet. See the [roadmap](#roadmap).
+> **Status: early.** The app works offline and syncs with your server. Agents write tasks there over MCP, and the server collects token usage and can send push notifications. See the [roadmap](#roadmap).
 
 ## What works now
 
@@ -15,6 +15,7 @@ It is self-hosted and designed to run entirely on the Cloudflare free plan. You 
 - **Income rating**: `$` to `$$$$` shows how close a task brings you to income, and sorts tasks inside a quadrant
 - **Projects**: a project filter on every view
 - Jira-style priorities, statuses, task context and a log on every task
+- **MCP server**: agents find, add and update tasks, ask you questions and read your replies. They cannot delete anything
 - **Usage**: where your AI tokens go, by day, project, session, model, agent and skill, with marks to see whether a change helped
 - English and Russian, light and dark
 
@@ -63,6 +64,29 @@ The server is one Cloudflare Worker with a D1 database. You need a domain in you
 
 Open `https://planner.example.com/health` to check it. In the app, open **Usage** and enter the address and `APP_TOKEN`.
 
+## Connect your agents
+
+Save the address and `AGENT_TOKEN` on your computer. If you already use the [collector](#token-usage), skip this step:
+
+```bash
+pnpm collect setup https://planner.example.com
+```
+
+Then add the planner to Claude Code, Codex and Gemini CLI, whichever are installed:
+
+```bash
+pnpm collect connect
+```
+
+Any other MCP client works too, if it supports Streamable HTTP and custom headers: the address is `https://planner.example.com/mcp`, the header is `Authorization: Bearer <AGENT_TOKEN>`.
+
+The server gives every agent the same rules: when to add a task, how to avoid duplicates, when to ask you. To make agents think of the planner more often, add this to their rules file (`CLAUDE.md`, `AGENTS.md` or `GEMINI.md`):
+
+```markdown
+Use the `planner` MCP server for work that outlives the conversation or needs me: a decision, a review, a follow-up.
+When you start on a project, look there for its open tasks and my replies.
+```
+
 ## Push notifications
 
 Optional. The server sends them straight to Apple, so no other service sees the text. You get one when an agent:
@@ -70,7 +94,7 @@ Optional. The server sends them straight to Apple, so no other service sees the 
 - needs your decision or has work to review, at any priority
 - creates a task or adds a message to one, from medium priority up
 
-If you do not respond, one reminder comes after 3 hours, then a list every morning at 9. There are no reminders at night. Until the MCP server is built, only the test notification can be sent.
+If you do not respond, one reminder comes after 3 hours, then a list every morning at 9. There are no reminders at night.
 
 Apple allows push only with a paid Apple Developer team. You do not need to publish the app: a build installed from your own Mac is enough.
 
@@ -126,7 +150,7 @@ Amounts are what the tokens would cost at API list prices. On a subscription you
 1. ✅ App with local storage
 2. ✅ Cloudflare Worker, D1, deployment from GitHub Actions, token usage and push delivery
 3. ✅ Offline-first sync
-4. MCP server for agents
+4. ✅ MCP server for agents
 5. Release build on a device
 
 The full design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (in Russian).

@@ -1,0 +1,379 @@
+import {
+  addDays,
+  groupByDay,
+  isOpen,
+  isWaitingForOwner,
+  localTime,
+  planDay,
+  PROJECT_COLORS,
+  PROJECT_COLUMNS,
+  projectKey,
+  STATUSES,
+  TASK_COLUMNS,
+  type Project,
+  type Status,
+  type Task,
+  type TaskNote,
+} from '@planner/shared';
+
+import { listDevices } from './apns';
+import { notifyTaskChange } from './notifications';
+import { NEXT_REV, REV, select, toTask, type TaskRow } from './sync';
+
+/**
+ * What agents can do with tasks. Nothing is deleted here, and what the owner
+ * has deleted stays deleted. Texts are short: agents pay for every word.
+ */
+
+/** The agent can correct this itself, so it gets the message. */
+export class AgentError extends Error {}
+
+const SEARCH_WORDS = 8;
+const LOG_LIMIT = 30;
+
+type Found = Task & {
+  projectKey: string | null;
+  lastNote: string | null;
+  lastNoteBy: 'user' | 'agent' | null;
+  lastNoteAgent: string | null;
+};
+
+const LAST_NOTE = (column: string) =>
+  `(SELECT n.${column} FROM task_notes n WHERE n.task_id = tasks.id ORDER BY n.created_at DESC LIMIT 1)`;
+const FOUND = `SELECT ${select(TASK_COLUMNS)},
+    (SELECT p.key FROM projects p WHERE p.id = tasks.project_id) AS projectKey,
+    ${LAST_NOTE('body')} AS lastNote, ${LAST_NOTE('origin')} AS lastNoteBy,
+    ${LAST_NOTE('agent_name')} AS lastNoteAgent
+  FROM tasks`;
+
+async function findTasks(
+  db: D1Database,
+  condition: string,
+  ...params: (string | number | null)[]
+): Promise<Found[]> {
+  const { results } = await db
+    .prepare(`${FOUND} WHERE ${condition}`)
+    .bind(...params)
+    .all<TaskRow & Omit<Found, keyof Task>>();
+  return results.map(toTask);
+}
+
+/** Leaves out what is empty. */
+const compact = (values: Record<string, unknown>) =>
+  Object.fromEntries(
+    Object.entries(values).filter(([, value]) => value !== null && value !== '' && value !== false),
+  );
+
+const summary = (task: Found) =>
+  compact({
+    id: task.id,
+    project: task.projectKey,
+    title: task.title,
+    status: task.status,
+    priority: task.priority,
+    income: task.income || null,
+    scheduledOn: task.scheduledOn,
+    dueOn: task.dueOn,
+    // The agent can go on: the answer is in the log.
+    ownerReplied: isWaitingForOwner(task) && task.lastNoteBy === 'user',
+  });
+
+const listLiveProjects = async (db: D1Database): Promise<Project[]> =>
+  (
+    await db
+      .prepare(`SELECT ${select(PROJECT_COLUMNS)} FROM projects WHERE deleted_at IS NULL ORDER BY key`)
+      .all<Project>()
+  ).results;
+
+export async function listProjects(db: D1Database) {
+  const [projects, { results }] = await Promise.all([
+    listLiveProjects(db),
+    db
+      .prepare(
+        `SELECT project_id AS id, COUNT(*) AS count FROM tasks
+         WHERE deleted_at IS NULL AND status NOT IN ('done', 'cancelled') GROUP BY project_id`,
+      )
+      .all<{ id: string | null; count: number }>(),
+  ]);
+  const open = new Map(results.map(({ id, count }) => [id, count]));
+  return projects.map(({ id, key, name, description }) =>
+    compact({ key, name, description, openTasks: open.get(id) ?? 0 }),
+  );
+}
+
+export async function ensureProject(
+  db: D1Database,
+  input: { key: string; name?: string; description?: string },
+) {
+  const key = projectKey(input.key);
+  if (!key) throw new AgentError('`key` needs at least one letter or digit.');
+  const projects = await listLiveProjects(db);
+  const existing = projects.find((project) => project.key === key);
+  if (existing) return { key, name: existing.name, created: false };
+
+  const name = input.name ?? input.key;
+  const now = new Date().toISOString();
+  // Another agent can add the same project at the same moment.
+  await db.batch([
+    db.prepare(NEXT_REV),
+    db
+      .prepare(
+        `INSERT INTO projects (id, key, name, description, color, created_at, updated_at, rev)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ${REV}) ON CONFLICT DO NOTHING`,
+      )
+      .bind(
+        crypto.randomUUID(),
+        key,
+        name,
+        input.description ?? '',
+        PROJECT_COLORS[projects.length % PROJECT_COLORS.length]!,
+        now,
+        now,
+      ),
+  ]);
+  return { key, name, created: true };
+}
+
+async function projectId(db: D1Database, key: string | null): Promise<string | null> {
+  if (key === null) return null;
+  const projects = await listLiveProjects(db);
+  const project = projects.find((candidate) => candidate.key === projectKey(key));
+  if (project) return project.id;
+  const known = projects.map((candidate) => candidate.key).join(', ') || 'none yet';
+  throw new AgentError(`No project "${key}". Known: ${known}. Add it with upsert_project.`);
+}
+
+export async function searchTasks(
+  db: D1Database,
+  input: { project?: string | null; statuses?: Status[]; query?: string; limit: number },
+) {
+  const statuses = input.statuses?.length ? input.statuses : STATUSES.filter((status) => isOpen({ status }));
+  const where = ['deleted_at IS NULL', 'status IN (SELECT value FROM json_each(?))'];
+  const params: (string | number | null)[] = [JSON.stringify(statuses)];
+  if (input.project !== undefined) {
+    where.push('project_id IS ?');
+    params.push(await projectId(db, input.project));
+  }
+  let order = 'updated_at DESC';
+  const words = searchWords(input.query ?? '');
+  if (words.length > 0) {
+    // SQLite ignores case in English only, so the usual spellings are listed. More words, higher rank.
+    const score = `(SELECT COUNT(DISTINCT w.value ->> 0) FROM json_each(?) AS w, json_each(w.value) AS s
+      WHERE instr(tasks.title || ' ' || tasks.description, s.value) > 0)`;
+    const json = JSON.stringify(words);
+    where.push(`${score} > 0`);
+    order = `${score} DESC, updated_at DESC`;
+    params.push(json, json);
+  }
+  const tasks = await findTasks(
+    db,
+    `${where.join(' AND ')} ORDER BY ${order} LIMIT ?`,
+    ...params,
+    input.limit,
+  );
+  return tasks.map(summary);
+}
+
+/** Each word as it can be spelled. Long words lose their ending: `оплату` also finds `оплата`. */
+export function searchWords(query: string): string[][] {
+  const words = query.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const stems = words
+    .filter((word) => word.length > 2 || /\p{N}/u.test(word))
+    .map((word) => (word.length > 5 ? word.slice(0, -2) : word));
+  return [...new Set(stems)]
+    .slice(0, SEARCH_WORDS)
+    .map((word) => [word, word.charAt(0).toUpperCase() + word.slice(1), word.toUpperCase()]);
+}
+
+async function liveTask(db: D1Database, id: string): Promise<Found> {
+  const [task] = await findTasks(db, 'id = ?', id);
+  if (!task) throw new AgentError(`No task "${id}". Look for it with find_tasks.`);
+  if (task.deletedAt) throw new AgentError('The owner has deleted this task. Do not add it again.');
+  return task;
+}
+
+export async function readTask(db: D1Database, id: string) {
+  const task = await liveTask(db, id);
+  const { results } = await db
+    .prepare(
+      `SELECT body, origin, agent_name AS agentName, created_at AS createdAt FROM task_notes
+       WHERE task_id = ? ORDER BY created_at DESC LIMIT ${LOG_LIMIT}`,
+    )
+    .bind(id)
+    .all<Pick<TaskNote, 'body' | 'origin' | 'agentName' | 'createdAt'>>();
+  return {
+    ...summary(task),
+    description: task.description,
+    log: results.reverse().map(({ body, origin, agentName, createdAt }) => ({
+      by: origin === 'user' ? 'owner' : (agentName ?? 'agent'),
+      at: createdAt,
+      body,
+    })),
+  };
+}
+
+export interface TaskInput {
+  agent: string;
+  id?: string;
+  project?: string | null;
+  externalKey?: string;
+  title?: string;
+  description?: string;
+  status?: Status;
+  priority?: Task['priority'];
+  income?: Task['income'];
+  scheduledOn?: string | null;
+  dueOn?: string | null;
+  note?: string;
+}
+
+/** Adds a task or changes the given fields of an existing one, and tells the owner if it matters. */
+export async function writeTask(env: Env, input: TaskInput) {
+  const db = env.DB;
+  const project = input.project === undefined ? undefined : await projectId(db, input.project);
+  const existing = await findExisting(db, input, project);
+  const now = new Date().toISOString();
+  const { title, description, status, priority, income, scheduledOn, dueOn } = input;
+  const given = { projectId: project, title, description, status, priority, income, scheduledOn, dueOn };
+
+  const statusChanged = status !== undefined && status !== existing?.status;
+  if (statusChanged && isWaitingForOwner({ status }) && !input.note) {
+    throw new AgentError(
+      `Status ${status} needs a \`note\`: ${status === 'needs_input' ? 'your question with options' : 'the result, or a link to it'}.`,
+    );
+  }
+
+  let task: Task;
+  const writes: D1PreparedStatement[] = [];
+  if (existing) {
+    const changes: Partial<Task> = Object.fromEntries(
+      Object.entries(given).filter(
+        ([field, value]) => value !== undefined && value !== existing[field as keyof Task],
+      ),
+    );
+    if (statusChanged) changes.completedAt = status === 'done' ? now : null;
+    task = { ...existing, ...changes };
+    const fields = Object.entries(changes);
+    if (fields.length > 0) {
+      const columns = fields.map(([field]) => `${TASK_COLUMNS[field as keyof Task]} = ?`);
+      writes.push(
+        db
+          .prepare(`UPDATE tasks SET ${columns.join(', ')}, updated_at = ?, rev = ${REV} WHERE id = ?`)
+          .bind(...fields.map(([, value]) => value as string | number | null), now, existing.id),
+      );
+    }
+  } else {
+    if (!title) throw new AgentError('A new task needs a `title`.');
+    task = {
+      id: crypto.randomUUID(),
+      projectId: project ?? null,
+      title,
+      description: description ?? '',
+      status: status ?? 'todo',
+      priority: priority ?? 'medium',
+      income: income ?? 0,
+      scheduledOn: scheduledOn ?? null,
+      dueOn: dueOn ?? null,
+      urgent: null,
+      important: null,
+      origin: 'agent',
+      agentName: input.agent,
+      externalKey: input.externalKey ?? null,
+      completedAt: status === 'done' ? now : null,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+    };
+    const fields = Object.keys(TASK_COLUMNS) as (keyof Task)[];
+    writes.push(
+      db
+        .prepare(
+          `INSERT INTO tasks (${fields.map((field) => TASK_COLUMNS[field]).join(', ')}, rev)
+           VALUES (${fields.map(() => '?').join(', ')}, ${REV})`,
+        )
+        .bind(...fields.map((field) => task[field] as string | number | null)),
+    );
+  }
+
+  // An agent that got no answer repeats the call; the log must not repeat with it.
+  const repeated =
+    existing?.lastNote === input.note &&
+    existing?.lastNoteBy === 'agent' &&
+    existing.lastNoteAgent === input.agent;
+  const note = repeated ? undefined : input.note;
+  if (note) {
+    writes.push(
+      db
+        .prepare(
+          `INSERT INTO task_notes (id, task_id, body, origin, agent_name, created_at, rev)
+           VALUES (?, ?, ?, 'agent', ?, ?, ${REV})`,
+        )
+        .bind(crypto.randomUUID(), task.id, note, input.agent, now),
+    );
+  }
+
+  const result = { id: task.id, status: task.status };
+  if (writes.length === 0) return { ...result, result: 'unchanged' };
+  try {
+    await db.batch([db.prepare(NEXT_REV), ...writes]);
+  } catch (error) {
+    if (!String(error).includes('UNIQUE')) throw error;
+    throw new AgentError('This project already has a task with this `externalKey`. Try again.');
+  }
+  // The write is saved: a failed notification must not make the agent repeat it.
+  const notified = await notifyTaskChange(env, {
+    by: 'agent',
+    task,
+    created: !existing,
+    statusChanged,
+    noted: note !== undefined,
+    note,
+  }).catch((error: unknown) => {
+    console.error(error);
+    return null;
+  });
+  return { ...result, result: existing ? 'updated' : 'created', ownerNotified: notified !== null };
+}
+
+async function findExisting(
+  db: D1Database,
+  { id, externalKey }: TaskInput,
+  project: string | null | undefined,
+): Promise<Found | undefined> {
+  if (id) return liveTask(db, id);
+  if (!externalKey) return undefined;
+  const [task] = await findTasks(
+    db,
+    'project_id IS ? AND external_key = ? ORDER BY deleted_at IS NOT NULL LIMIT 1',
+    project ?? null,
+    externalKey,
+  );
+  if (task?.deletedAt) {
+    throw new AgentError('The owner has deleted this task. Do not add it again.');
+  }
+  return task;
+}
+
+/** The owner's plan as the app shows it, in the time zone of the owner's phone. */
+export async function agenda(db: D1Database, days: number, now: Date) {
+  const [device] = await listDevices(db);
+  const { day: today } = localTime(now, device?.timeZone ?? 'UTC');
+  const tasks = (await findTasks(
+    db,
+    `deleted_at IS NULL AND status NOT IN ('done', 'cancelled')`,
+  )) as Found[];
+  const plan = planDay(tasks, today);
+  const show = (list: Task[]) => (list as Found[]).map(summary);
+  const last = addDays(today, days - 1);
+  const later = [...groupByDay(tasks.filter((task) => !isWaitingForOwner(task)))]
+    .filter(([day]) => day > today && day <= last)
+    .sort(([a], [b]) => (a < b ? -1 : 1));
+  return {
+    today,
+    waitingForOwner: show(plan.waiting),
+    overdue: show(plan.overdue),
+    planned: show(plan.today),
+    ...(days > 1 ? { later: later.map(([day, list]) => ({ day, tasks: show(list) })) } : {}),
+    undated: show(plan.undated.slice(0, 20)),
+  };
+}
