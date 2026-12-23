@@ -26,6 +26,7 @@ export const en = {
     usualWeek: 'Usual week',
     load: (planned: string, total: string) => `${planned} of ${total}`,
     dayOff: 'Day off',
+    period: 'Load',
     unestimated: (count: number) => `No time estimate: ${count}`,
     hint: 'How much time a day you have for tasks. Agents use it to choose a day for a task.',
   },

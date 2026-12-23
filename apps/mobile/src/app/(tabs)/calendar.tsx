@@ -13,7 +13,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { DayLoad } from '@/components/day-load';
+import { DayLoad, openWorkHours, PeriodLoad, type LoadColumn } from '@/components/day-load';
 import { Icon } from '@/components/icon';
 import { TabScreen } from '@/components/tab-screen';
 import { TaskList } from '@/components/task-row';
@@ -43,6 +43,32 @@ export default function CalendarScreen() {
       ? format(selected, { month: 'long', year: 'numeric' })
       : // Hermes has no `Intl.DateTimeFormat.formatRange`.
         [week[0], week[6]].map((day) => format(day, { day: 'numeric', month: 'short' })).join(' – ');
+
+  // A week that belongs to two months counts in each with its own days.
+  const month = weeks
+    .map((days) => days.filter((day) => day.slice(0, 7) === selected.slice(0, 7)))
+    .filter((days) => days.length > 0);
+  const columns: LoadColumn[] =
+    mode === 'week'
+      ? week.map((day) => ({
+          days: [day],
+          label: format(day, { weekday: 'short' }),
+          name: format(day, { weekday: 'long', day: 'numeric', month: 'long' }),
+          onPress: () => openWorkHours(day),
+        }))
+      : month.map((days) => {
+          const [first, last] = [days[0], days[days.length - 1]];
+          const label = [...new Set([first, last])].map((day) => Number(day.slice(8))).join('–');
+          return {
+            days,
+            label,
+            name: `${t.calendar.week} ${label}`,
+            onPress: () => {
+              setSelected(first < today && last >= today ? today : first);
+              setMode('week');
+            },
+          };
+        });
 
   const move = (step: number) =>
     setSelected(
@@ -109,6 +135,8 @@ export default function CalendarScreen() {
           />
         ) : null}
       </View>
+
+      <PeriodLoad columns={columns} />
 
       {(mode === 'week' ? week : [selected]).map((day) => {
         const tasks = days.get(day) ?? [];

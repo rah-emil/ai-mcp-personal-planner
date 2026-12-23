@@ -37,7 +37,7 @@ export interface Workload {
   /** Today this includes what is already done and what is left from earlier days. */
   plannedMinutes: number;
   /** Open tasks of the day without an estimate, so the real load is higher. */
-  unestimated: number;
+  unestimated: Planned[];
 }
 
 type Planned = Pick<
@@ -66,14 +66,14 @@ export function workload(
       .filter((day) => day >= today)
       .map((day): [string, Workload] => [
         day,
-        { workMinutes: workMinutes(hours, day), plannedMinutes: 0, unestimated: 0 },
+        { workMinutes: workMinutes(hours, day), plannedMinutes: 0, unestimated: [] },
       ]),
   );
   const add = (day: string, task: Planned) => {
     const load = loads.get(day);
     if (!load) return;
     load.plannedMinutes += task.durationMinutes ?? 0;
-    if (task.durationMinutes === null && isOpen(task)) load.unestimated++;
+    if (task.durationMinutes === null && isOpen(task)) load.unestimated.push(task);
   };
   const [first, last] = [days[0], days.at(-1)];
   if (!first || !last) return loads;
