@@ -10,6 +10,7 @@ import {
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { publicHolidays } from '@/api/holidays';
 import { migrate } from '@/db/migrations';
 import * as repository from '@/db/repository';
 import { transaction } from '@/db/rows';
@@ -47,7 +48,7 @@ let during: (() => Promise<unknown>) | null;
 
 const exchange = async (request: SyncRequest): Promise<SyncResponse> => {
   requests.push(syncRequestSchema.parse(JSON.parse(JSON.stringify(request))));
-  const empty = { databaseId, rev: 0, more: true, projects: [], tasks: [], notes: [], workHours: [] };
+  const empty = { databaseId, rev: 0, more: true, projects: [], tasks: [], notes: [], workHours: [], holidays: [] };
   if (request.databaseId !== databaseId) return empty;
   await during?.();
   during = null;
@@ -217,5 +218,41 @@ describe('repeating tasks', () => {
     expect(await repository.listWorkHours(db)).toMatchObject([{ id: 'SA', minutes: 180 }, sunday]);
     await sync();
     expect(last().workHours).toEqual([]);
+  });
+});
+
+describe('holidays', () => {
+  const holiday = { date: '2027-04-30', name: 'Good Friday', global: true, types: ['Public'] };
+
+  it('are days off for the whole country, not only for banks or a region', () => {
+    expect(
+      publicHolidays([
+        holiday,
+        { ...holiday, name: 'Another name' },
+        { ...holiday, date: '2027-05-04', types: ['Bank'] },
+        { ...holiday, date: '2027-05-05', global: false },
+      ]),
+    ).toEqual([{ day: '2027-04-30', name: 'Good Friday' }]);
+  });
+
+  it('go to the server and come from it', async () => {
+    const days = [{ day: '2027-04-30', name: 'Good Friday' }];
+    await write(() => repository.setHolidays(db, 'CY', { '2027': days }));
+    await sync();
+    expect(last().holidays).toMatchObject([{ id: '2027', country: 'CY', days }]);
+
+    const year = { id: '2028', country: 'GR', days: [], updatedAt: '2027-01-01T00:00:00.000Z' };
+    answers = [{ rev: 5, holidays: [year] }];
+    expect(await sync()).toBe(true);
+    expect(last().holidays).toEqual([]);
+    expect(await repository.listHolidayYears(db)).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: '2027', days }), year]),
+    );
+  });
+
+  it('are not updated for a country that is no longer chosen', async () => {
+    await write(() => repository.setHolidays(db, null, { '2027': [] }));
+    await write(() => repository.refreshHolidays(db, 'CY', { '2027': [{ day: '2027-01-01', name: 'A' }] }));
+    expect(await repository.listHolidayYears(db)).toMatchObject([{ country: null, days: [] }]);
   });
 });

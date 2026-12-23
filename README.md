@@ -12,6 +12,7 @@ It is self-hosted and designed to run entirely on the Cloudflare free plan. You 
 - **Today**: carried over, planned, undated and completed tasks
 - **Calendar**: week list and month grid
 - **Work window**: how many hours you have on each day, 7 on weekdays until you change it. Every task can say how much of your own time it takes, so agents see on which day a task still fits
+- **Public holidays**: choose your country, and its holidays become days off that are marked in the calendar. Agents see them and plan no work there. Data comes from [Nager.Date](https://date.nager.at), which is free for private and non-profit use
 - **Repeating tasks**: daily, on weekdays, on chosen days every N weeks, or monthly, also several times a day with a counter such as `2 of 3`
 - **Eisenhower matrix**: every task with a date; quadrants follow priority and deadline, with manual overrides
 - **Income rating**: `$` to `$$$$` shows how close a task brings you to income, and sorts tasks inside a quadrant

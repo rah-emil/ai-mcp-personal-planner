@@ -14,6 +14,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { DayLoad, openWorkHours, PeriodLoad, type LoadColumn } from '@/components/day-load';
+import { HolidayLabel, useHolidayName } from '@/components/holiday-label';
 import { Icon } from '@/components/icon';
 import { TabScreen } from '@/components/tab-screen';
 import { TaskList } from '@/components/task-row';
@@ -30,6 +31,7 @@ export default function CalendarScreen() {
   const { today, visibleTasks, projectFilter } = usePlanner();
   const [mode, setMode] = useState<Mode>('week');
   const [selected, setSelected] = useState(today);
+  const holidayOf = useHolidayName();
   const days = groupByDay(visibleTasks);
   const week = weekDays(selected, firstWeekday);
   const weeks = mode === 'month' ? monthGrid(selected, firstWeekday) : [week];
@@ -146,6 +148,7 @@ export default function CalendarScreen() {
             key={day}
             title={format(day, { weekday: 'long', day: 'numeric', month: 'long' })}
             aside={<DayLoad day={day} />}
+            note={holidayOf(day) ? <HolidayLabel day={day} /> : null}
             color={day === today ? theme.accent : undefined}>
             {tasks.length + upcoming.length > 0 ? (
               <TaskList tasks={tasks} day={day} repeats={upcoming} />
@@ -177,6 +180,7 @@ function MonthGrid({
   const theme = useTheme();
   const { t, locale } = useI18n();
   const { today } = usePlanner();
+  const holidayOf = useHolidayName();
 
   return (
     <View style={[styles.grid, { backgroundColor: theme.surface }]}>
@@ -193,24 +197,38 @@ function MonthGrid({
             const open = days.get(day)?.length ?? 0;
             const tasks = [...(days.get(day) ?? []), ...(repeats.get(day) ?? [])];
             const isSelected = day === selected;
+            const holiday = holidayOf(day);
             const inMonth = day.slice(0, 7) === selected.slice(0, 7);
             return (
               <Pressable
                 key={day}
                 accessibilityRole="button"
                 accessibilityState={{ selected: isSelected }}
-                accessibilityLabel={`${formatDay(dayToLocalDate(day), locale, { day: 'numeric', month: 'long' })}, ${t.projects.open(tasks.length)}`}
+                accessibilityLabel={[
+                  formatDay(dayToLocalDate(day), locale, { day: 'numeric', month: 'long' }),
+                  holiday,
+                  t.projects.open(tasks.length),
+                ]
+                  .filter(Boolean)
+                  .join(', ')}
                 onPress={() => onSelect(day)}
-                style={[styles.day, isSelected && { backgroundColor: theme.accent }]}>
+                style={[
+                  styles.day,
+                  isSelected
+                    ? { backgroundColor: theme.accent }
+                    : holiday !== null && inMonth && { backgroundColor: `${theme.holiday}1F` },
+                ]}>
                 <Text
                   color={
                     isSelected
                       ? theme.onAccent
-                      : day === today
-                        ? theme.accent
-                        : inMonth
-                          ? theme.text
-                          : theme.textMuted
+                      : !inMonth
+                        ? theme.textMuted
+                        : holiday !== null
+                          ? theme.holiday
+                          : day === today
+                            ? theme.accent
+                            : theme.text
                   }
                   style={day === today && styles.strong}>
                   {Number(day.slice(8))}

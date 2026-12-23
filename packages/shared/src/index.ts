@@ -7,3 +7,4 @@ export * from './usage';
 export * from './notifications';
 export * from './sync';
 export * from './workload';
+export * from './holidays';

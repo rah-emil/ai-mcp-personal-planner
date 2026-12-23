@@ -1,6 +1,10 @@
 import {
   countOnce,
+  holidayCountry,
+  holidaysByDay,
   localDay,
+  type Holidays,
+  type HolidayYear,
   type Project,
   type Task,
   type TaskDraft,
@@ -14,6 +18,7 @@ import * as repository from '@/db/repository';
 import { transaction } from '@/db/rows';
 import { useI18n } from '@/i18n';
 
+import { useHolidayRefresh } from './holidays';
 import { useSync, type SyncStatus } from './sync';
 
 interface Planner {
@@ -21,6 +26,9 @@ interface Planner {
   projects: Project[];
   tasks: Task[];
   workHours: WorkHours[];
+  holidays: Holidays;
+  /** Where the holidays are from; `null` if the owner has not chosen. */
+  country: string | null;
   /** Tasks of the project picked in the filter, or all of them. */
   visibleTasks: Task[];
   projectFilter: string | null;
@@ -38,13 +46,25 @@ interface Planner {
   syncStatus: SyncStatus | null;
 }
 
-async function load(db: SQLiteDatabase): Promise<Pick<Planner, 'projects' | 'tasks' | 'workHours'>> {
-  const [projects, tasks, workHours] = await Promise.all([
+type Data = Pick<Planner, 'projects' | 'tasks' | 'workHours' | 'holidays' | 'country'> & {
+  holidayYears: HolidayYear[];
+};
+
+async function load(db: SQLiteDatabase): Promise<Data> {
+  const [projects, tasks, workHours, holidayYears] = await Promise.all([
     repository.listProjects(db),
     repository.listTasks(db),
     repository.listWorkHours(db),
+    repository.listHolidayYears(db),
   ]);
-  return { projects, tasks, workHours };
+  return {
+    projects,
+    tasks,
+    workHours,
+    holidayYears,
+    holidays: holidaysByDay(holidayYears),
+    country: holidayCountry(holidayYears),
+  };
 }
 
 const PlannerContext = createContext<Planner | null>(null);
@@ -58,12 +78,13 @@ export function PlannerProvider({
 }) {
   const db = useSQLiteContext();
   const { t } = useI18n();
-  const [data, setData] = useState<Awaited<ReturnType<typeof load>> | null>(null);
+  const [data, setData] = useState<Data | null>(null);
   const [projectFilter, setProjectFilter] = useState<string | null>(null);
   const [today, setToday] = useState(() => localDay(new Date()));
 
   const reload = useCallback(async () => setData(await load(db)), [db]);
   const { sync, status: syncStatus } = useSync(db, reload);
+  useHolidayRefresh(db, data?.holidayYears, today, reload, sync);
 
   useEffect(() => {
     load(db)
@@ -115,6 +136,8 @@ export function PlannerProvider({
     projects: data.projects,
     tasks: data.tasks,
     workHours: data.workHours,
+    holidays: data.holidays,
+    country: data.country,
     visibleTasks: filter ? data.tasks.filter((task) => task.projectId === filter) : data.tasks,
     projectFilter: filter,
     setProjectFilter,

@@ -1,10 +1,12 @@
 import {
+  HOLIDAY_COLUMNS,
   NOTE_COLUMNS,
   PROJECT_COLUMNS,
   PROJECT_FIELDS,
   SYNC_PULL_LIMIT,
   TASK_COLUMNS,
   TASK_FIELDS,
+  type HolidayYear,
   type Project,
   type SyncRequest,
   type SyncResponse,
@@ -108,6 +110,10 @@ const SQL = {
     insert('work_hours', WORK_HOURS_COLUMNS, {}),
     update('work_hours', WORK_HOURS_COLUMNS, ['minutes'], {}),
   ],
+  holidays: [
+    insert('holidays', HOLIDAY_COLUMNS, {}),
+    update('holidays', HOLIDAY_COLUMNS, ['country', 'days'], {}),
+  ],
 };
 
 export type TaskRow = Omit<Task, 'urgent' | 'important'> & Record<'urgent' | 'important', number | null>;
@@ -119,7 +125,14 @@ export const toTask = <T extends TaskRow>(row: T) => ({
   important: toBoolean(row.important),
 });
 
-const NOTHING = { projects: [], tasks: [], notes: [], workHours: [] };
+export type HolidayRow = Omit<HolidayYear, 'days'> & { days: string };
+/** `days` is stored as JSON. */
+export const toHolidayYear = (row: HolidayRow): HolidayYear => ({
+  ...row,
+  days: JSON.parse(row.days) as HolidayYear['days'],
+});
+
+const NOTHING = { projects: [], tasks: [], notes: [], workHours: [], holidays: [] };
 
 export async function sync(db: D1Database, request: SyncRequest): Promise<SyncResponse> {
   const state = await db
@@ -136,8 +149,9 @@ export async function sync(db: D1Database, request: SyncRequest): Promise<SyncRe
     tasks: request.tasks,
     notes: request.notes.map((row) => ({ row })),
     workHours: request.workHours.map((row) => ({ row, fields: null })),
+    holidays: request.holidays.map((row) => ({ row, fields: null })),
   };
-  const writes = (['projects', 'tasks', 'notes', 'workHours'] as const)
+  const writes = (['projects', 'tasks', 'notes', 'workHours', 'holidays'] as const)
     .filter((table) => pushed[table].length > 0)
     .flatMap((table) => {
       // As in the usage upload, one JSON parameter carries all the rows.
@@ -154,6 +168,7 @@ export async function sync(db: D1Database, request: SyncRequest): Promise<SyncRe
          UNION ALL SELECT rev FROM tasks WHERE rev > ?1
          UNION ALL SELECT rev FROM task_notes WHERE rev > ?1
          UNION ALL SELECT rev FROM work_hours WHERE rev > ?1
+         UNION ALL SELECT rev FROM holidays WHERE rev > ?1
          ORDER BY rev LIMIT ${SYNC_PULL_LIMIT})`,
     )
     .bind(request.since)
@@ -164,11 +179,12 @@ export async function sync(db: D1Database, request: SyncRequest): Promise<SyncRe
   const range = [request.since, page.rev];
   const changed = (table: string, columns: Columns) =>
     db.prepare(`SELECT ${select(columns)} FROM ${table} WHERE rev > ? AND rev <= ?`).bind(...range);
-  const [projects, tasks, notes, workHours] = await db.batch([
+  const [projects, tasks, notes, workHours, holidays] = await db.batch([
     changed('projects', PROJECT_COLUMNS),
     changed('tasks', TASK_COLUMNS),
     changed('task_notes', NOTE_COLUMNS),
     changed('work_hours', WORK_HOURS_COLUMNS),
+    changed('holidays', HOLIDAY_COLUMNS),
   ]);
   return {
     databaseId,
@@ -178,5 +194,6 @@ export async function sync(db: D1Database, request: SyncRequest): Promise<SyncRe
     tasks: (tasks.results as TaskRow[]).map(toTask),
     notes: notes.results as TaskNote[],
     workHours: workHours.results as WorkHours[],
+    holidays: (holidays.results as HolidayRow[]).map(toHolidayYear),
   };
 }

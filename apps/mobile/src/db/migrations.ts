@@ -91,6 +91,16 @@ const MIGRATIONS = [
   );
   UPDATE sync_state SET since = 0;
   `,
+  // For the same reason.
+  `
+  CREATE TABLE holidays (
+    id         TEXT PRIMARY KEY NOT NULL,
+    country    TEXT,
+    days       TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  UPDATE sync_state SET since = 0;
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<void> {

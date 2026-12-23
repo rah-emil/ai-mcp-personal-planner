@@ -1,8 +1,10 @@
 import {
+  HOLIDAY_COLUMNS,
   NOTE_COLUMNS,
   PROJECT_COLUMNS,
   TASK_COLUMNS,
   WORK_HOURS_COLUMNS,
+  type HolidayYear,
   type Project,
   type ProjectField,
   type Task,
@@ -17,6 +19,7 @@ export interface Tables {
   tasks: Task;
   task_notes: TaskNote;
   work_hours: WorkHours;
+  holidays: HolidayYear;
 }
 export type Table = keyof Tables;
 
@@ -25,6 +28,7 @@ const COLUMNS: Record<Table, Record<string, string>> = {
   tasks: TASK_COLUMNS,
   task_notes: NOTE_COLUMNS,
   work_hours: WORK_HOURS_COLUMNS,
+  holidays: HOLIDAY_COLUMNS,
 };
 
 let last: Promise<unknown> = Promise.resolve();
@@ -63,11 +67,18 @@ export async function selectRows<T extends Table>(
       }
     }
   }
+  if (table === 'holidays') {
+    for (const row of rows) row.days = JSON.parse(row.days as string);
+  }
   return rows as unknown as Tables[T][];
 }
 
 const toSql = (value: unknown) =>
-  (typeof value === 'boolean' ? Number(value) : value) as SQLiteBindValue;
+  (typeof value === 'boolean'
+    ? Number(value)
+    : Array.isArray(value)
+      ? JSON.stringify(value)
+      : value) as SQLiteBindValue;
 
 /** Adds a row, or replaces what is there except for the fields in `keep`. */
 export async function putRow<T extends Table>(
