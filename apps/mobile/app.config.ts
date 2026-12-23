@@ -1,4 +1,5 @@
 import type { ExpoConfig } from 'expo/config';
+import { withXcodeProject, type ConfigPlugin } from 'expo/config-plugins';
 
 /**
  * Everything that differs between forks comes from the environment.
@@ -8,6 +9,22 @@ const bundleId = process.env.APP_BUNDLE_ID ?? 'dev.personalplanner.app';
 
 /** Push needs a paid Apple Developer team; signing with a free Apple ID fails when it is on. */
 const push = process.env.APP_PUSH === '1';
+
+/** Signs with a profile downloaded from Apple, for a Mac where Xcode is not signed in to the account. */
+const profile = process.env.APPLE_PROFILE;
+const withProfile: ConfigPlugin = (expoConfig) =>
+  withXcodeProject(expoConfig, (result) => {
+    for (const { buildSettings } of Object.values<{ buildSettings?: Record<string, string> }>(
+      result.modResults.pbxXCBuildConfigurationSection(),
+    )) {
+      // Only the app itself has a bundle ID here.
+      if (!buildSettings?.PRODUCT_BUNDLE_IDENTIFIER) continue;
+      buildSettings.CODE_SIGN_STYLE = 'Manual';
+      buildSettings['"CODE_SIGN_IDENTITY[sdk=iphoneos*]"'] = '"Apple Development"';
+      buildSettings['"PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]"'] = JSON.stringify(profile);
+    }
+    return result;
+  });
 
 const config: ExpoConfig = {
   name: process.env.APP_NAME ?? 'Planner',
@@ -42,4 +59,4 @@ const config: ExpoConfig = {
   experiments: { typedRoutes: true, reactCompiler: true },
 };
 
-export default config;
+export default profile ? withProfile(config) : config;
