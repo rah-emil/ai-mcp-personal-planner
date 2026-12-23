@@ -1,6 +1,7 @@
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { costOf } from '../src/pricing.ts';
@@ -56,6 +57,8 @@ const LOG = '.claude/projects/shop/s1.jsonl';
 describe('Claude Code logs', () => {
   it('counts a streamed or copied answer once, with its final size', async () => {
     write(LOG, claude('a', 1), claude('a', 50), claude('b', 5));
+    // Linux gives files made within a few milliseconds the same creation time.
+    await sleep(50);
     write('.claude/projects/shop/resumed.jsonl', claude('a', 50, { sessionId: 's2' }));
     await scan(store, SOURCES, home);
     const rows = store.pending(100).flatMap(({ hours }) => hours.flatMap((hour) => hour.rows));
