@@ -21,7 +21,7 @@ Notifications.setNotificationHandler({
 export function NotificationHandler() {
   const { locale } = useI18n();
   const { connection } = useConnection();
-  const { tasks } = usePlanner();
+  const { tasks, sync } = usePlanner();
   const response = Notifications.useLastNotificationResponse();
   const waiting = tasks.filter(isWaitingForOwner).length;
 
@@ -29,6 +29,12 @@ export function NotificationHandler() {
   useEffect(() => {
     if (connection) registerDevice(connection, locale).catch(() => {});
   }, [connection, locale]);
+
+  // The notification is about a change on the server, so fetch it right away.
+  useEffect(() => {
+    const subscription = Notifications.addNotificationReceivedListener(() => void sync());
+    return () => subscription.remove();
+  }, [sync]);
 
   useEffect(() => {
     if (pushSupported) Notifications.setBadgeCountAsync(waiting).catch(() => {});

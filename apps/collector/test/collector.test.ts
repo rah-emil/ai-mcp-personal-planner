@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { costOf } from '../src/pricing.ts';
 import { createProjectResolver } from '../src/project.ts';
 import { scan } from '../src/scan.ts';
+import { nodePath } from '../src/schedule.ts';
 import { SOURCES } from '../src/sources/index.ts';
 import { Store } from '../src/store.ts';
 import { upload } from '../src/upload.ts';
@@ -176,4 +177,13 @@ it('keeps unsent hours when the server fails and never sends message text', asyn
   expect(await upload(store, server)).toBe(1);
   expect(bodies.join()).not.toContain('private words');
   expect(await upload(store, server)).toBe(0);
+});
+
+it('schedules Node.js by the path that survives an update', () => {
+  const versioned = path.join(realpathSync(home), 'node-1.2.3');
+  writeFileSync(versioned, '');
+  mkdirSync(path.join(home, 'bin'));
+  symlinkSync(versioned, path.join(home, 'bin/node'));
+  expect(nodePath(`/nowhere:${home}/bin`, versioned)).toBe(path.join(home, 'bin/node'));
+  expect(nodePath('/nowhere', versioned)).toBe(versioned);
 });

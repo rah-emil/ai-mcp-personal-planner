@@ -11,7 +11,7 @@ import { useTheme } from '@/theme';
 export default function TodayScreen() {
   const theme = useTheme();
   const { t, locale } = useI18n();
-  const { today, tasks, projects, visibleTasks, mutate } = usePlanner();
+  const { today, tasks, projects, visibleTasks, mutate, syncStatus } = usePlanner();
   const plan = planDay(visibleTasks, today);
   const firstRun = tasks.length === 0 && projects.length === 0;
 
@@ -25,11 +25,14 @@ export default function TodayScreen() {
       })}>
       {firstRun ? (
         <EmptyState title={t.today.firstTitle} body={t.today.firstBody}>
-          <Button
-            kind="plain"
-            label={t.today.loadDemo}
-            onPress={() => void mutate((db) => loadDemoData(db, today, locale === 'ru'))}
-          />
+          {/* Examples would end up on the server among the real tasks. */}
+          {syncStatus ? null : (
+            <Button
+              kind="plain"
+              label={t.today.loadDemo}
+              onPress={() => void mutate((db) => loadDemoData(db, today, locale === 'ru'))}
+            />
+          )}
         </EmptyState>
       ) : null}
       {plan.waiting.length > 0 ? (

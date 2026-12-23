@@ -1,8 +1,15 @@
-import { deviceSchema, isoDateSchema, usageMarkSchema, usageUploadSchema } from '@planner/shared';
+import {
+  deviceSchema,
+  isoDateSchema,
+  syncRequestSchema,
+  usageMarkSchema,
+  usageUploadSchema,
+} from '@planner/shared';
 import { z } from 'zod';
 
 import { roleOf, type Role } from './auth';
 import { deleteDevice, saveDevice, sendReminders, sendTest } from './notifications';
+import { sync } from './sync';
 import { deleteMark, saveMark, saveUsage, usageReport } from './usage';
 
 const MAX_BODY_BYTES = 1_000_000;
@@ -56,6 +63,10 @@ async function handle(request: Request, env: Env): Promise<Response> {
     if (role !== allowed) throw new HttpError(403, `This route needs the ${allowed} token`);
   };
 
+  if (route === 'POST /v1/sync') {
+    only('app');
+    return Response.json(await sync(env.DB, await readBody(request, syncRequestSchema)));
+  }
   if (route === 'POST /v1/usage') {
     only('agent');
     await saveUsage(env.DB, await readBody(request, usageUploadSchema));

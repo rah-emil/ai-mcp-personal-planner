@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const LABEL = 'dev.personalplanner.collector';
@@ -24,6 +24,15 @@ export function launchAgent(command: string[], log: string): string {
 </dict>
 </plist>
 `;
+}
+
+/**
+ * This Node.js by the path that survives an update: Homebrew deletes the folder
+ * of the old version, which is where `process.execPath` points.
+ */
+export function nodePath(searchPath = process.env.PATH ?? '', current = process.execPath): string {
+  const files = searchPath.split(path.delimiter).map((folder) => path.join(folder, 'node'));
+  return files.find((file) => existsSync(file) && realpathSync(file) === current) ?? current;
 }
 
 const plistPath = (home: string) => path.join(home, 'Library/LaunchAgents', `${LABEL}.plist`);

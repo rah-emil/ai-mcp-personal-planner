@@ -1,10 +1,13 @@
 import { localDay, type Project, type Task, type TaskDraft } from '@planner/shared';
 import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
-import { createContext, use, useEffect, useState, type ReactNode } from 'react';
+import { createContext, use, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Alert, AppState } from 'react-native';
 
 import * as repository from '@/db/repository';
+import { transaction } from '@/db/rows';
 import { useI18n } from '@/i18n';
+
+import { useSync, type SyncStatus } from './sync';
 
 interface Planner {
   today: string;
@@ -15,11 +18,15 @@ interface Planner {
   projectFilter: string | null;
   setProjectFilter: (projectId: string | null) => void;
   /**
-   * Runs a write and refreshes the lists. Resolves to `false` after telling the
+   * Runs a write in a transaction and refreshes the lists. Resolves to `false` after telling the
    * user when the write failed, so that a form can stay open with its input.
    */
   mutate: (write: (db: SQLiteDatabase) => Promise<unknown>) => Promise<boolean>;
   toggleDone: (task: Task) => Promise<boolean>;
+  /** Exchanges changes with the server now. Resolves to `false` if that failed. */
+  sync: () => Promise<boolean>;
+  /** `null` without a server. */
+  syncStatus: SyncStatus | null;
 }
 
 async function load(db: SQLiteDatabase): Promise<{ projects: Project[]; tasks: Task[] }> {
@@ -44,6 +51,9 @@ export function PlannerProvider({
   const [data, setData] = useState<Awaited<ReturnType<typeof load>> | null>(null);
   const [projectFilter, setProjectFilter] = useState<string | null>(null);
   const [today, setToday] = useState(() => localDay(new Date()));
+
+  const reload = useCallback(async () => setData(await load(db)), [db]);
+  const { sync, status: syncStatus } = useSync(db, reload);
 
   useEffect(() => {
     load(db)
@@ -75,8 +85,9 @@ export function PlannerProvider({
 
   const mutate: Planner['mutate'] = async (write) => {
     try {
-      await write(db);
-      setData(await load(db));
+      await transaction(db, () => write(db));
+      await reload();
+      void sync();
       return true;
     } catch (error) {
       Alert.alert(t.common.error, error instanceof Error ? error.message : String(error));
@@ -99,11 +110,13 @@ export function PlannerProvider({
     mutate,
     toggleDone: (task) =>
       mutate((database) =>
-        repository.updateTask(database, task.id, {
+        repository.updateTask(database, task, {
           ...task,
           status: task.status === 'done' ? 'todo' : 'done',
         }),
       ),
+    sync,
+    syncStatus,
   };
 
   return <PlannerContext value={value}>{children}</PlannerContext>;

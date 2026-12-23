@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
-import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useI18n } from '@/i18n';
 import { usePlanner } from '@/state/planner';
@@ -10,7 +10,7 @@ import { Icon } from './icon';
 import { ProjectDot } from './project-dot';
 import { Chips, Text } from './ui';
 
-/** The frame every tab shares: a large title, an add button and the project filter. */
+/** The frame every tab shares: a large title, an add button, the project filter and sync. */
 export function TabScreen({
   title,
   subtitle,
@@ -29,7 +29,13 @@ export function TabScreen({
 }) {
   const theme = useTheme();
   const { t } = useI18n();
-  const { projects, projectFilter, setProjectFilter } = usePlanner();
+  const { projects, projectFilter, setProjectFilter, sync, syncStatus } = usePlanner();
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = async () => {
+    setRefreshing(true);
+    await sync();
+    setRefreshing(false);
+  };
   const addTask = () =>
     router.push({
       pathname: '/task/new',
@@ -40,7 +46,16 @@ export function TabScreen({
     <ScrollView
       style={{ backgroundColor: theme.background }}
       contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={styles.content}>
+      contentContainerStyle={styles.content}
+      refreshControl={
+        syncStatus ? (
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void refresh()}
+            tintColor={theme.textMuted}
+          />
+        ) : undefined
+      }>
       <View style={styles.header}>
         <View style={styles.titles}>
           <Text variant="title" accessibilityRole="header">
@@ -61,6 +76,16 @@ export function TabScreen({
           </Pressable>
         )}
       </View>
+      {syncStatus?.problem ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push('/server')}
+          style={styles.problem}>
+          <Text variant="small" color={theme.textMuted}>
+            {t.sync[syncStatus.problem]}
+          </Text>
+        </Pressable>
+      ) : null}
       {filter && projects.length > 0 ? (
         <Chips
           label={t.task.project}
@@ -90,6 +115,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.l,
   },
   titles: { flex: 1 },
+  problem: { paddingHorizontal: space.l },
   add: {
     width: 44,
     height: 44,

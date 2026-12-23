@@ -118,6 +118,12 @@ export const en = {
     unreachable: 'Could not reach the server',
     disconnect: 'Disconnect',
   },
+  sync: {
+    running: 'Syncing tasks…',
+    done: (time: string) => `Tasks synced at ${time}`,
+    offline: 'No connection to the server. Changes are kept on this phone and will be sent later.',
+    token: 'The server no longer accepts the token. Changes are kept on this phone. Enter the new token.',
+  },
   notifications: {
     title: 'Notifications',
     hint: 'When an agent needs your decision or a review, and about new tasks and messages from medium priority up.',

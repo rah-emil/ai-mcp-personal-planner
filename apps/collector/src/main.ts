@@ -5,7 +5,7 @@ import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 
 import { scan } from './scan.ts';
-import { install, uninstall } from './schedule.ts';
+import { install, nodePath, uninstall } from './schedule.ts';
 import { SOURCES } from './sources/index.ts';
 import { Store } from './store.ts';
 import { upload, type Server } from './upload.ts';
@@ -95,7 +95,7 @@ async function main([command, argument]: string[]) {
       server();
       return install(
         home,
-        [process.execPath, fileURLToPath(import.meta.url), 'run'],
+        [nodePath(), fileURLToPath(import.meta.url), 'run'],
         path.join(folder, 'collector.log'),
       );
     case 'uninstall':
