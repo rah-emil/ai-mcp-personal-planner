@@ -36,9 +36,32 @@ The first build takes several minutes. On an empty planner, tap **Load sample ta
 
 1. Copy `apps/mobile/.env.example` to `apps/mobile/.env`, then set your own bundle ID and Apple team ID.
 2. Connect the iPhone and turn on Developer Mode (Settings → Privacy & Security).
-3. Run `pnpm ios:device`.
+3. Build the app and install it. This takes several minutes the first time:
 
-With a free Apple ID the app stops opening after 7 days, until you install it again. The paid Apple Developer Program removes that limit.
+   ```bash
+   pnpm ios:device
+   ```
+
+This is a Release build: everything it needs is on the iPhone, so it works without your computer and without a network.
+
+If the build says that no profile was found, let Xcode create one. Sign in under Xcode → Settings → Accounts, open the project with the command below, choose your iPhone and press Run once. After that, use `pnpm ios:device` again.
+
+```bash
+open apps/mobile/ios/Planner.xcworkspace
+```
+
+If Xcode cannot sign in to your account, create a development profile for the bundle ID and your iPhone at [developer.apple.com](https://developer.apple.com/account/resources/profiles/list), download and open it, then put its name in `APPLE_PROFILE` in `apps/mobile/.env`.
+
+**Updating.** Get the latest code, then install over the old app. Your tasks stay on the iPhone. Do not delete the app first: that removes whatever has not been synced.
+
+```bash
+git pull && pnpm install && pnpm ios:device
+```
+
+**Signing again.** The app stops opening when its signature expires; install it again in the same way before that. Your tasks stay.
+
+- Free Apple ID: every 7 days.
+- Paid Apple Developer Program: within a year. The profile and the certificate each have an end date, and the earlier one counts. Both are listed at [developer.apple.com](https://developer.apple.com/account/resources/certificates/list), so add a task for it to your planner.
 
 ## Deploy your own server
 
@@ -103,11 +126,7 @@ Apple allows push only with a paid Apple Developer team. You do not need to publ
    - `APNS_KEY`: the full text of the `.p8` file. Apple lets you download it only once
    - `APNS_KEY_ID`: the ID of the key
    - `APNS_TEAM_ID`: your team ID
-3. Set `APP_PUSH=1` in `apps/mobile/.env`, then create the iOS project again and install the app:
-
-   ```bash
-   pnpm --filter @planner/mobile exec expo prebuild -p ios
-   ```
+3. Set `APP_PUSH=1` in `apps/mobile/.env`, then install the app again:
 
    ```bash
    pnpm ios:device
@@ -151,7 +170,7 @@ Amounts are what the tokens would cost at API list prices. On a subscription you
 2. ✅ Cloudflare Worker, D1, deployment from GitHub Actions, token usage and push delivery
 3. ✅ Offline-first sync
 4. ✅ MCP server for agents
-5. Release build on a device
+5. ✅ Release build on a device
 
 The full design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (in Russian).
 
