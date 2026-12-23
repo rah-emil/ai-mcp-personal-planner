@@ -1,9 +1,19 @@
-import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AGENTS, connect } from '../src/connect.ts';
 import { costOf } from '../src/pricing.ts';
 import { createProjectResolver } from '../src/project.ts';
 import { scan } from '../src/scan.ts';
@@ -186,4 +196,42 @@ it('schedules Node.js by the path that survives an update', () => {
   symlinkSync(versioned, path.join(home, 'bin/node'));
   expect(nodePath(`/nowhere:${home}/bin`, versioned)).toBe(path.join(home, 'bin/node'));
   expect(nodePath('/nowhere', versioned)).toBe(versioned);
+});
+
+describe('connect', () => {
+  const server = { url: 'https://planner.example.com', token: 'secret' };
+  // Stands in for the real program and writes down how it was called.
+  const program = (name: string) =>
+    writeFileSync(path.join(home, name), `#!/bin/sh\necho "$@" >> "${home}/calls"\n`, { mode: 0o755 });
+
+  beforeEach(() => vi.stubEnv('PATH', `${home}:/bin`));
+
+  it('adds the planner to the installed agents and keeps their settings', async () => {
+    vi.stubGlobal('fetch', async () => new Response('{}'));
+    program('claude');
+    program('codex');
+    vi.stubEnv('CODEX_HOME', home);
+    const config = path.join(home, 'config.toml');
+    writeFileSync(config, 'model = "x"');
+    expect(await connect(server, home)).toEqual([
+      'Claude Code: connected',
+      'Codex: connected',
+      'Gemini CLI: not installed',
+    ]);
+    expect(readFileSync(path.join(home, 'calls'), 'utf8')).toContain(
+      'mcp add --transport http --scope user planner https://planner.example.com/mcp --header Authorization: Bearer secret',
+    );
+    expect(readFileSync(config, 'utf8')).toBe(
+      'model = "x"\n\n[mcp_servers.planner]\nurl = "https://planner.example.com/mcp"\nhttp_headers = { Authorization = "Bearer secret" }\n',
+    );
+    // The stand-in removes nothing, so a second table would break the file.
+    expect((await connect(server, home))[1]).toContain('first');
+  });
+
+  it('changes nothing when the server refuses', async () => {
+    const add = vi.fn();
+    vi.stubGlobal('fetch', async () => new Response('', { status: 401 }));
+    await expect(connect(server, home, [{ ...AGENTS[0]!, add }])).rejects.toThrow('401');
+    expect(add).not.toHaveBeenCalled();
+  });
 });

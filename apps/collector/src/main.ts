@@ -4,6 +4,7 @@ import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 
+import { connect } from './connect.ts';
 import { scan } from './scan.ts';
 import { install, nodePath, uninstall } from './schedule.ts';
 import { SOURCES } from './sources/index.ts';
@@ -15,6 +16,7 @@ Only numbers and the names of projects, sessions, models, agents and skills leav
 
   report        Read the logs and show the last 14 days. Sends nothing.
   setup <url>   Save the server address and the agent token.
+  connect       Let the AI agents on this computer use the planner.
   run           Read the logs and send what is new.
   resend        Send everything again, for example to a new server.
   install       Run every 15 minutes.
@@ -86,6 +88,10 @@ async function main([command, argument]: string[]) {
       return report();
     case 'setup':
       return setup(argument);
+    case 'connect':
+      console.log((await connect(server(), home)).join('\n'));
+      console.log('Start a new conversation in each agent to see the planner.');
+      return;
     case 'run':
       return send();
     case 'resend':

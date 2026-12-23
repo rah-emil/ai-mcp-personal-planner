@@ -8,6 +8,7 @@ import {
 import { z } from 'zod';
 
 import { roleOf, type Role } from './auth';
+import { serveMcp } from './mcp';
 import { deleteDevice, saveDevice, sendReminders, sendTest } from './notifications';
 import { sync } from './sync';
 import { deleteMark, saveMark, saveUsage, usageReport } from './usage';
@@ -63,6 +64,10 @@ async function handle(request: Request, env: Env): Promise<Response> {
     if (role !== allowed) throw new HttpError(403, `This route needs the ${allowed} token`);
   };
 
+  if (url.pathname === '/mcp') {
+    only('agent');
+    return serveMcp(request);
+  }
   if (route === 'POST /v1/sync') {
     only('app');
     return Response.json(await sync(env.DB, await readBody(request, syncRequestSchema)));

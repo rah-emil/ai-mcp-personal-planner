@@ -1,0 +1,213 @@
+import type { SyncResponse } from '@planner/shared';
+import { env } from 'cloudflare:workers';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { searchWords } from '../src/tasks';
+import { AGENT, APP, call, clear, migrate } from './setup';
+
+const rpc = async (method: string, params: object = {}, token = AGENT) => {
+  const response = await call('/mcp', token, {
+    body: { jsonrpc: '2.0', id: 1, method, params },
+    headers: { Accept: 'application/json, text/event-stream', 'Content-Type': 'application/json' },
+  });
+  const text = await response.text();
+  const json = text.startsWith('{') ? text : text.match(/^data: (\{.*)$/m)?.[1];
+  return { status: response.status, body: JSON.parse(json ?? 'null') };
+};
+/** Resolves to what the tool returned; a refusal becomes `{ refused }`. */
+const tool = async (name: string, args: object = {}) => {
+  const { body } = await rpc('tools/call', { name, arguments: args });
+  const { content, isError } = body.result;
+  return isError ? { refused: content[0].text as string } : JSON.parse(content[0].text);
+};
+const agent = 'codex';
+const add = (values: object) => tool('upsert_task', { agent, ...values });
+
+let pushes: { title: string; subtitle: string; body: string }[];
+let database: { databaseId: string; since: number };
+const phone = async (changes: object = {}): Promise<SyncResponse> => {
+  const body = { ...database, projects: [], tasks: [], notes: [], ...changes };
+  return (await call('/v1/sync', APP, { body })).json();
+};
+
+beforeAll(migrate);
+beforeEach(async () => {
+  await clear('owner_requests', 'task_notes', 'tasks', 'projects', 'devices');
+  pushes = [];
+  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+    pushes.push(JSON.parse(String(init.body)).aps.alert);
+    return new Response(null, { status: 200 });
+  });
+  database = { databaseId: '', since: 0 };
+  database.databaseId = (await phone()).databaseId;
+  await call('/v1/devices', APP, {
+    body: {
+      token: 'ab'.repeat(32),
+      environment: 'sandbox',
+      bundleId: 'com.example.planner',
+      locale: 'en',
+      timeZone: 'Asia/Nicosia',
+    },
+  });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe('POST /mcp', () => {
+  it('is for agents only', async () => {
+    const body = { jsonrpc: '2.0', id: 1, method: 'tools/list' };
+    expect((await call('/mcp', undefined, { body })).status).toBe(401);
+    expect((await call('/mcp', APP, { body })).status).toBe(403);
+  });
+
+  it('introduces itself with rules and tools, none of which deletes', async () => {
+    const { body } = await rpc('initialize', {
+      protocolVersion: '2025-06-18',
+      capabilities: {},
+      clientInfo: { name: 'test', version: '1' },
+    });
+    expect(body.result.instructions).toContain('find_tasks first');
+    // Longer instructions are cut off by some clients.
+    expect(body.result.instructions.length).toBeLessThan(2048);
+
+    const { tools } = (await rpc('tools/list')).body.result;
+    expect(tools.map(({ name }: { name: string }) => name)).toEqual([
+      'list_projects',
+      'upsert_project',
+      'find_tasks',
+      'get_task',
+      'upsert_task',
+      'add_note',
+      'get_agenda',
+    ]);
+    // Every conversation of every agent pays for this list.
+    expect(JSON.stringify(tools).length).toBeLessThan(6000);
+  });
+
+  it('says what is wrong with the arguments', async () => {
+    expect((await add({ title: 'A', dueOn: '2026-02-31' })).refused).toContain('YYYY-MM-DD');
+    expect((await add({ title: 'A', status: 'later' })).refused).toContain('status');
+    expect((await add({ description: 'A' })).refused).toContain('title');
+    expect((await add({ title: 'A', project: 'shop' })).refused).toContain('upsert_project');
+    expect((await add({ id: 'nope', title: 'A' })).refused).toContain('find_tasks');
+  });
+});
+
+describe('tasks', () => {
+  it('goes the whole way: question, notification, reply on the phone, answer read', async () => {
+    await tool('upsert_project', { key: 'My Shop' });
+    const question = 'Stripe or Adyen?';
+    const task = await add({ project: 'my-shop', title: 'Pick payments', income: 3, priority: 'low' });
+    expect(task).toMatchObject({ result: 'created', ownerNotified: false });
+    expect((await add({ id: task.id, status: 'needs_input' })).refused).toContain('note');
+    expect(await add({ id: task.id, status: 'needs_input', note: question })).toMatchObject({
+      result: 'updated',
+      ownerNotified: true,
+    });
+    expect(pushes).toEqual([
+      { title: 'Your decision is needed', subtitle: 'Pick payments', body: question },
+    ]);
+
+    const pulled = await phone();
+    expect(pulled.projects).toMatchObject([{ key: 'my-shop', name: 'My Shop' }]);
+    expect(pulled.tasks).toMatchObject([
+      { id: task.id, status: 'needs_input', income: 3, origin: 'agent', agentName: agent },
+    ]);
+    expect(pulled.notes).toMatchObject([{ body: question, origin: 'agent', agentName: agent }]);
+
+    const reply = {
+      id: crypto.randomUUID(),
+      taskId: task.id,
+      body: 'Stripe',
+      origin: 'user',
+      agentName: null,
+      createdAt: new Date(Date.now() + 1000).toISOString(),
+    };
+    await phone({ notes: [reply] });
+    expect(await tool('find_tasks')).toMatchObject([{ id: task.id, ownerReplied: true }]);
+    expect((await tool('get_task', { id: task.id })).log).toMatchObject([
+      { by: agent, body: question },
+      { by: 'owner', body: 'Stripe' },
+    ]);
+  });
+
+  it('changes only the given fields and does nothing twice', async () => {
+    const { id } = await add({ title: 'Draft', description: 'Why', dueOn: '2026-01-12' });
+    const { rev } = await phone();
+    const change = { id, status: 'done', note: 'Sent' };
+    expect(await add(change)).toMatchObject({ result: 'updated' });
+    expect(await add(change)).toMatchObject({ result: 'unchanged' });
+    database.since = rev;
+    const { tasks, notes } = await phone();
+    expect(tasks).toMatchObject([{ description: 'Why', dueOn: '2026-01-12', status: 'done' }]);
+    expect(tasks[0]!.completedAt).not.toBeNull();
+    expect(notes).toHaveLength(1);
+    await add({ id, status: 'todo', dueOn: null });
+    expect((await phone()).tasks).toMatchObject([{ completedAt: null, dueOn: null }]);
+  });
+
+  it('updates the same task for the same external key', async () => {
+    await tool('upsert_project', { key: 'shop' });
+    for (const project of ['shop', null]) {
+      const issue = { project, externalKey: 'issue-1' };
+      const first = await add({ ...issue, title: 'Bug' });
+      expect(await add({ ...issue, title: 'Bug!' })).toMatchObject({
+        id: first.id,
+        result: 'updated',
+      });
+    }
+    expect(await tool('find_tasks', { project: 'shop' })).toMatchObject([{ title: 'Bug!' }]);
+    expect(await tool('list_projects')).toEqual([{ key: 'shop', name: 'shop', openTasks: 1 }]);
+    expect(await tool('upsert_project', { key: 'Shop' })).toMatchObject({ created: false });
+  });
+
+  it('does not bring back what the owner has deleted', async () => {
+    const { id } = await add({ title: 'Spam', externalKey: 'spam' });
+    const [row] = (await phone()).tasks;
+    const deletedAt = new Date().toISOString();
+    await phone({ tasks: [{ row: { ...row, deletedAt }, fields: ['deletedAt'] }] });
+    expect((await add({ title: 'Spam', externalKey: 'spam' })).refused).toContain('deleted');
+    expect((await tool('add_note', { agent, id, body: 'Hi' })).refused).toContain('deleted');
+    expect(await tool('find_tasks')).toEqual([]);
+  });
+
+  it('finds similar tasks in any case and word form, best match first', async () => {
+    await add({ title: 'Починить оплату на сайте' });
+    await add({ title: 'Оплата хостинга', status: 'done' });
+    await add({ title: 'Письмо клиентам', description: 'Про новый сайт' });
+    const find = async (query: string, values: object = {}) =>
+      (await tool('find_tasks', { query, ...values })).map(({ title }: { title: string }) => title);
+    expect(await find('ОПЛАТА сайт')).toEqual(['Починить оплату на сайте', 'Письмо клиентам']);
+    expect(await find('оплаты', { status: ['done'] })).toEqual(['Оплата хостинга']);
+    expect(await find('календарь')).toEqual([]);
+    expect(searchWords('Fix the iOS 26 bug')).toHaveLength(5);
+  });
+
+  it("shows the owner's plan in the owner's time zone", async () => {
+    // 23:30 in UTC is already the next day in Nicosia.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-01-10T23:30:00Z') });
+    await add({ title: 'Late', dueOn: '2026-01-10' });
+    await add({ title: 'Now', scheduledOn: '2026-01-11' });
+    await add({ title: 'Later', dueOn: '2026-01-14' });
+    await add({ title: 'Too far', dueOn: '2026-01-18' });
+    await add({ title: 'Review', status: 'in_review', note: 'Link' });
+    expect(await tool('get_agenda', { days: 7 })).toMatchObject({
+      today: '2026-01-11',
+      waitingForOwner: [{ title: 'Review' }],
+      overdue: [{ title: 'Late' }],
+      planned: [{ title: 'Now' }],
+      later: [{ day: '2026-01-14', tasks: [{ title: 'Later' }] }],
+      undated: [],
+    });
+  });
+
+  it('is saved even when the notification fails', async () => {
+    vi.stubGlobal('fetch', async () => {
+      throw new Error('offline');
+    });
+    expect(await add({ title: 'Important', priority: 'high' })).toMatchObject({ result: 'created' });
+    expect(await tool('find_tasks')).toHaveLength(1);
+  });
+});
