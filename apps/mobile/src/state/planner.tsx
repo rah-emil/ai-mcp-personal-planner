@@ -1,4 +1,4 @@
-import { localDay, type Project, type Task, type TaskDraft } from '@planner/shared';
+import { countOnce, localDay, type Project, type Task, type TaskDraft } from '@planner/shared';
 import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { createContext, use, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Alert, AppState } from 'react-native';
@@ -22,6 +22,7 @@ interface Planner {
    * user when the write failed, so that a form can stay open with its input.
    */
   mutate: (write: (db: SQLiteDatabase) => Promise<unknown>) => Promise<boolean>;
+  /** Counts one more time for a task that is done several times a day. */
   toggleDone: (task: Task) => Promise<boolean>;
   /** Exchanges changes with the server now. Resolves to `false` if that failed. */
   sync: () => Promise<boolean>;
@@ -112,7 +113,7 @@ export function PlannerProvider({
       mutate((database) =>
         repository.updateTask(database, task, {
           ...task,
-          status: task.status === 'done' ? 'todo' : 'done',
+          ...(task.status === 'done' ? { status: 'todo' } : countOnce(task, today)),
         }),
       ),
     sync,
@@ -138,6 +139,9 @@ export function emptyDraft(values: Partial<TaskDraft> = {}): TaskDraft {
     income: 0,
     scheduledOn: null,
     dueOn: null,
+    repeat: null,
+    timesPerDay: 1,
+    timesDone: 0,
     urgent: null,
     important: null,
     ...values,

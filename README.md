@@ -11,6 +11,7 @@ It is self-hosted and designed to run entirely on the Cloudflare free plan. You 
 - **Waiting for you**: tasks where an agent needs your decision, or has work ready for review, come first
 - **Today**: carried over, planned, undated and completed tasks
 - **Calendar**: week list and month grid
+- **Repeating tasks**: daily, on weekdays, on chosen days every N weeks, or monthly, also several times a day with a counter such as `2 of 3`
 - **Eisenhower matrix**: quadrants follow priority and deadline, with manual overrides
 - **Income rating**: `$` to `$$$$` shows how close a task brings you to income, and sorts tasks inside a quadrant
 - **Projects**: a project filter on every view
@@ -52,7 +53,7 @@ open apps/mobile/ios/Planner.xcworkspace
 
 If Xcode cannot sign in to your account, create a development profile for the bundle ID and your iPhone at [developer.apple.com](https://developer.apple.com/account/resources/profiles/list), download and open it, then put its name in `APPLE_PROFILE` in `apps/mobile/.env`.
 
-**Updating.** Get the latest code, then install over the old app. Your tasks stay on the iPhone. Do not delete the app first: that removes whatever has not been synced.
+**Updating.** Update [your server](#deploy-your-own-server) first: an older server refuses changes from a newer app. Then get the latest code and install over the old app. Your tasks stay on the iPhone. Do not delete the app first: that removes whatever has not been synced.
 
 ```bash
 git pull && pnpm install && pnpm ios:device

@@ -1,5 +1,16 @@
-import type { Project, ProjectColor, Task, TaskDraft, TaskNote } from '@planner/shared';
-import { projectKey } from '@planner/shared';
+import {
+  completion,
+  isUntouched,
+  localDay,
+  nextTask,
+  nextTaskId,
+  projectKey,
+  type Project,
+  type ProjectColor,
+  type Task,
+  type TaskDraft,
+  type TaskNote,
+} from '@planner/shared';
 import { randomUUID } from 'expo-crypto';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
@@ -47,6 +58,9 @@ const cleanTask = (draft: TaskDraft): TaskDraft => ({
   income: draft.income,
   scheduledOn: draft.scheduledOn,
   dueOn: draft.dueOn,
+  repeat: draft.repeat,
+  timesPerDay: draft.timesPerDay,
+  timesDone: draft.timesDone,
   urgent: draft.urgent,
   important: draft.important,
 });
@@ -92,28 +106,46 @@ export async function createTask(
   draft: TaskDraft,
   source: Pick<Task, 'origin' | 'agentName'> = { origin: 'user', agentName: null },
 ): Promise<string> {
-  const id = randomUUID();
   const time = now();
-  await insertRow(db, 'tasks', {
-    id,
-    ...cleanTask(draft),
+  const clean = cleanTask(draft);
+  const task: Task = {
+    id: randomUUID(),
+    ...clean,
+    ...completion(clean, time),
     ...source,
     externalKey: null,
-    completedAt: draft.status === 'done' ? time : null,
     createdAt: time,
     updatedAt: time,
     deletedAt: null,
-  });
-  return id;
+  };
+  await insertRow(db, 'tasks', task);
+  if (task.status === 'done') await addNext(db, task);
+  return task.id;
 }
 
 /** Saves only what differs between `task`, as it was shown, and `draft`. */
 export async function updateTask(db: SQLiteDatabase, task: Task, draft: TaskDraft): Promise<void> {
-  const changes = difference<TaskDraft>(cleanTask(task), cleanTask(draft));
-  const completed = changes.status && {
-    completedAt: changes.status === 'done' ? now() : null,
-  };
-  await updateRow(db, 'tasks', task.id, { ...changes, ...completed });
+  const clean = cleanTask(draft);
+  const changed: Task = { ...task, ...clean, ...completion(clean, task.completedAt ?? now()) };
+  await updateRow(db, 'tasks', task.id, difference(task, changed));
+  if (changed.status === task.status) return;
+  if (changed.status === 'done') {
+    await addNext(db, changed);
+  } else if (task.status === 'done') {
+    const next = await nextOf(db, task);
+    if (next && isUntouched(next)) await deleteTask(db, next.id);
+  }
+}
+
+const nextOf = async (db: SQLiteDatabase, task: Task): Promise<Task | undefined> =>
+  (await selectRows(db, 'tasks', 'id = ?', nextTaskId(task.id)))[0];
+
+/** Completing a repeating task adds the next one, unless an agent has done it already. */
+async function addNext(db: SQLiteDatabase, task: Task): Promise<void> {
+  const next = nextTask(task, localDay(new Date()), now());
+  if (!next) return;
+  const existing = await nextOf(db, task);
+  if (!existing || existing.deletedAt) await insertRow(db, 'tasks', next);
 }
 
 export async function deleteTask(db: SQLiteDatabase, id: string): Promise<void> {

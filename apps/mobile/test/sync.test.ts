@@ -1,5 +1,12 @@
-import type { SyncRequest, SyncResponse, Task, TaskDraft } from '@planner/shared';
-import { syncRequestSchema } from '@planner/shared';
+import {
+  addDays,
+  localDay,
+  syncRequestSchema,
+  type SyncRequest,
+  type SyncResponse,
+  type Task,
+  type TaskDraft,
+} from '@planner/shared';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -21,6 +28,9 @@ const draft = (values: Partial<TaskDraft> = {}): TaskDraft => ({
   income: 0,
   scheduledOn: null,
   dueOn: null,
+  repeat: null,
+  timesPerDay: 1,
+  timesDone: 0,
   urgent: true,
   important: null,
   ...values,
@@ -96,7 +106,7 @@ describe('syncDatabase', () => {
     );
     await sync();
     expect(last().tasks).toHaveLength(1);
-    expect(last().tasks[0]!.fields!.toSorted()).toEqual(['completedAt', 'dueOn', 'status']);
+    expect(last().tasks[0]!.fields!.toSorted()).toEqual(['completedAt', 'dueOn', 'status', 'timesDone']);
   });
 
   it('keeps the queue when the server cannot be reached', async () => {
@@ -161,5 +171,36 @@ describe('syncDatabase', () => {
     await sync();
     expect(last()).toMatchObject({ databaseId: 'second', since: 0 });
     expect(last().tasks.map(({ row, fields }) => [row.id, fields])).toEqual([[kept, null]]);
+  });
+});
+
+describe('repeating tasks', () => {
+  const change = async (id: string, values: Partial<TaskDraft>) => {
+    const task = await getTask(id);
+    await write(() => repository.updateTask(db, task, { ...task, ...values }));
+  };
+  const open = async () =>
+    (await repository.listTasks(db)).filter((task) => task.status !== 'done');
+
+  it('adds the next one when done, and takes it back when reopened', async () => {
+    const today = localDay(new Date());
+    const id = await addTask({ repeat: 'FREQ=DAILY', timesPerDay: 2, scheduledOn: today });
+    await change(id, { status: 'done' });
+    expect(await getTask(id)).toMatchObject({ status: 'done', timesDone: 2 });
+    const [next] = await open();
+    expect(next).toMatchObject({ scheduledOn: addDays(today, 1), timesDone: 0, status: 'todo' });
+
+    await sync();
+    expect(last().tasks).toMatchObject([{ row: { id } }, { row: { id: next.id }, fields: null }]);
+
+    await change(id, { status: 'todo' });
+    expect(await open()).toMatchObject([{ id, timesDone: 1, completedAt: null }]);
+    await change(id, { status: 'done', title: 'New' });
+    expect(await open()).toMatchObject([{ id: next.id, title: 'New', deletedAt: null }]);
+
+    // What the owner has started stays.
+    await change(next.id, { status: 'in_progress' });
+    await change(id, { status: 'todo' });
+    expect(await open()).toHaveLength(2);
   });
 });

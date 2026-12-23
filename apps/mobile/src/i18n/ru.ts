@@ -175,6 +175,27 @@ export const ru: Strings = {
     deleteTitle: 'Удалить задачу?',
     notFound: 'Этой задачи больше нет',
   },
+  repeat: {
+    title: 'Повтор',
+    none: 'Нет',
+    daily: 'Ежедневно',
+    workdays: 'По будням',
+    weekly: 'Еженедельно',
+    monthly: 'Ежемесячно',
+    interval: 'Интервал',
+    days: (count: number) => `${count} дн.`,
+    weeks: (count: number) => `${count} нед.`,
+    months: (count: number) => `${count} мес.`,
+    monthDay: 'Число месяца',
+    timesPerDay: 'Раз в день',
+    timesDone: 'Уже сделано',
+    everyDays: (count: number) => (count === 1 ? 'Каждый день' : `Каждые ${count} дн.`),
+    everyWeeks: (count: number, weekdays: string) =>
+      count === 1 ? `Каждую неделю: ${weekdays}` : `Каждые ${count} нед.: ${weekdays}`,
+    everyMonths: (count: number, day: number) =>
+      count === 1 ? `Каждый месяц, ${day}-го` : `Каждые ${count} мес., ${day}-го`,
+    progress: (done: number, total: number) => `${done} из ${total}`,
+  },
   priorities: {
     highest: 'Наивысший',
     high: 'Высокий',

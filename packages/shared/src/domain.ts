@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { formatRepeat, MAX_TIMES_PER_DAY, parseRepeat } from './repeat';
+
 /**
  * The domain model shared by the app, the REST API and the MCP server.
  * Rows look the same in SQLite on the phone and in D1 on Cloudflare.
@@ -60,6 +62,13 @@ export const projectSchema = z.object({
   ...syncFields,
 });
 
+/** A rule in exactly the form `formatRepeat` gives, so that equal rules are equal strings. */
+export const repeatSchema = z.string().refine((rule) => {
+  const repeat = parseRepeat(rule);
+  return repeat !== null && formatRepeat(repeat) === rule;
+});
+const timesSchema = z.number().int().min(0).max(MAX_TIMES_PER_DAY);
+
 export const taskSchema = z.object({
   id: z.uuid(),
   projectId: z.uuid().nullable(),
@@ -73,6 +82,11 @@ export const taskSchema = z.object({
   scheduledOn: isoDateSchema.nullable(),
   /** The deadline. */
   dueOn: isoDateSchema.nullable(),
+  /** How the task repeats, see `repeat.ts`. An app from before repeating tasks sends none of the three. */
+  repeat: repeatSchema.nullable().default(null),
+  timesPerDay: timesSchema.min(1).default(1),
+  /** How many of them are done; all of them once the task is. */
+  timesDone: timesSchema.default(0),
   /** Manual Eisenhower override; `null` derives the value (see `planning.ts`). */
   urgent: z.boolean().nullable(),
   important: z.boolean().nullable(),
@@ -115,6 +129,9 @@ export type TaskDraft = Pick<
   | 'income'
   | 'scheduledOn'
   | 'dueOn'
+  | 'repeat'
+  | 'timesPerDay'
+  | 'timesDone'
   | 'urgent'
   | 'important'
 >;

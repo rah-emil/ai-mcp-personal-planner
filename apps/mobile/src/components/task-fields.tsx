@@ -1,5 +1,5 @@
 import { INCOME_LEVELS, PRIORITIES, STATUSES, type TaskDraft } from '@planner/shared';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, TextInput } from 'react-native';
 
 import { useI18n } from '@/i18n';
 import { usePlanner } from '@/state/planner';
@@ -9,7 +9,8 @@ import { DateField } from './date-field';
 import { PriorityIcon } from './icon';
 import { incomeSymbols } from './income-label';
 import { ProjectDot } from './project-dot';
-import { Chips, Divider, Section, Text, type ChipOption } from './ui';
+import { RepeatFields } from './repeat-fields';
+import { Chips, Choice, Divider, Section, type ChipOption } from './ui';
 
 export function TaskFields({
   draft,
@@ -125,6 +126,8 @@ export function TaskFields({
           value={draft.dueOn}
           onChange={(dueOn) => onChange({ dueOn })}
         />
+        <Divider />
+        <RepeatFields draft={draft} onChange={onChange} />
       </Section>
 
       <Section title={t.tabs.matrix}>
@@ -152,22 +155,8 @@ export function TaskFields({
   );
 }
 
-function Choice({ label, children }: { label: string; children: React.ReactNode }) {
-  const theme = useTheme();
-  return (
-    <View style={styles.choice}>
-      <Text variant="small" color={theme.textMuted} style={styles.choiceLabel}>
-        {label}
-      </Text>
-      {children}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   input: { paddingHorizontal: space.l, paddingVertical: space.m, fontSize: 16 },
   title: { fontSize: 18, fontWeight: '600' },
   description: { minHeight: 96, lineHeight: 21, textAlignVertical: 'top' },
-  choice: { paddingVertical: space.m, gap: space.s },
-  choiceLabel: { paddingHorizontal: space.l },
 });

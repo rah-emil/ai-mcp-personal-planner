@@ -1,5 +1,6 @@
 import { PRIORITIES, type Task } from './domain';
 import { addDays, localDay } from './dates';
+import { upcomingDays } from './repeat';
 
 /** A deadline this many days away, or closer, makes a task urgent. */
 export const URGENT_WINDOW_DAYS = 2;
@@ -104,6 +105,22 @@ export function groupByDay(tasks: readonly Task[]): Map<string, Task[]> {
     else days.set(day, [task]);
   }
   for (const list of days.values()) list.sort(compareTasks);
+  return days;
+}
+
+/** On which days from `from` to `to` open tasks will come up again, each day already sorted. */
+export function repeatsByDay(
+  tasks: readonly Task[],
+  today: string,
+  from: string,
+  to: string,
+): Map<string, Task[]> {
+  const days = new Map<string, Task[]>();
+  for (const task of tasks.filter(isOpen).sort(compareTasks)) {
+    for (const day of upcomingDays(task, today, from, to)) {
+      days.set(day, [...(days.get(day) ?? []), task]);
+    }
+  }
   return days;
 }
 

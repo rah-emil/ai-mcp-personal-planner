@@ -1,13 +1,21 @@
 import {
   addDays,
+  alignToRepeat,
+  calendarDay,
+  completion,
+  formatRepeat,
   groupByDay,
   isOpen,
   isWaitingForOwner,
   localTime,
+  nextTask,
+  nextTaskId,
+  parseRepeat,
   planDay,
   PROJECT_COLORS,
   PROJECT_COLUMNS,
   projectKey,
+  seriesIds,
   STATUSES,
   TASK_COLUMNS,
   type Project,
@@ -74,6 +82,8 @@ const summary = (task: Found) =>
     income: task.income || null,
     scheduledOn: task.scheduledOn,
     dueOn: task.dueOn,
+    repeat: task.repeat,
+    ...(task.timesPerDay > 1 ? { timesPerDay: task.timesPerDay, timesDone: task.timesDone } : {}),
     // The agent can go on: the answer is in the log.
     ownerReplied: isWaitingForOwner(task) && task.lastNoteBy === 'user',
   });
@@ -224,6 +234,8 @@ export interface TaskInput {
   income?: Task['income'];
   scheduledOn?: string | null;
   dueOn?: string | null;
+  repeat?: string | null;
+  timesPerDay?: number;
   note?: string;
 }
 
@@ -231,10 +243,27 @@ export interface TaskInput {
 export async function writeTask(env: Env, input: TaskInput) {
   const db = env.DB;
   const project = input.project === undefined ? undefined : await projectId(db, input.project);
-  const existing = await findExisting(db, input, project);
   const now = new Date().toISOString();
-  const { title, description, status, priority, income, scheduledOn, dueOn } = input;
-  const given = { projectId: project, title, description, status, priority, income, scheduledOn, dueOn };
+  const { today, timeZone } = await ownerTime(db, new Date(now));
+  const existing = await findExisting(db, input, project, today, timeZone);
+  const { title, description, status, priority, income, scheduledOn, dueOn, timesPerDay } = input;
+  const dates = {
+    scheduledOn: scheduledOn === undefined ? (existing?.scheduledOn ?? null) : scheduledOn,
+    dueOn: dueOn === undefined ? (existing?.dueOn ?? null) : dueOn,
+  };
+  const repeat = input.repeat && readRepeat(input.repeat, calendarDay(dates) ?? today);
+  const given = {
+    projectId: project,
+    title,
+    description,
+    status,
+    priority,
+    income,
+    scheduledOn,
+    dueOn,
+    repeat,
+    timesPerDay,
+  };
 
   const statusChanged = status !== undefined && status !== existing?.status;
   if (statusChanged && isWaitingForOwner({ status }) && !input.note) {
@@ -243,19 +272,24 @@ export async function writeTask(env: Env, input: TaskInput) {
     );
   }
 
+  /** A new rule moves the task to the first day that fits it. */
+  const align = (changed: Task) =>
+    changed.repeat && changed.repeat !== existing?.repeat ? alignToRepeat(changed, today) : {};
+
   let task: Task;
   const writes: D1PreparedStatement[] = [];
   if (existing) {
-    const changes: Partial<Task> = Object.fromEntries(
-      Object.entries(given).filter(
-        ([field, value]) => value !== undefined && value !== existing[field as keyof Task],
-      ),
-    );
-    if (statusChanged) changes.completedAt = status === 'done' ? now : null;
-    task = { ...existing, ...changes };
-    const fields = Object.entries(changes);
+    const wanted: Task = {
+      ...existing,
+      ...Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined)),
+    };
+    Object.assign(wanted, align(wanted), completion(wanted, existing.completedAt ?? now));
+    const fields = (Object.keys(TASK_COLUMNS) as (keyof Task)[])
+      .filter((field) => wanted[field] !== existing[field])
+      .map((field) => [field, wanted[field]] as const);
+    task = wanted;
     if (fields.length > 0) {
-      const columns = fields.map(([field]) => `${TASK_COLUMNS[field as keyof Task]} = ?`);
+      const columns = fields.map(([field]) => `${TASK_COLUMNS[field]} = ?`);
       writes.push(
         db
           .prepare(`UPDATE tasks SET ${columns.join(', ')}, updated_at = ?, rev = ${REV} WHERE id = ?`)
@@ -274,24 +308,47 @@ export async function writeTask(env: Env, input: TaskInput) {
       income: income ?? 0,
       scheduledOn: scheduledOn ?? null,
       dueOn: dueOn ?? null,
+      repeat: repeat ?? null,
+      timesPerDay: timesPerDay ?? 1,
+      timesDone: 0,
       urgent: null,
       important: null,
       origin: 'agent',
       agentName: input.agent,
       externalKey: input.externalKey ?? null,
-      completedAt: status === 'done' ? now : null,
+      completedAt: null,
       createdAt: now,
       updatedAt: now,
       deletedAt: null,
     };
-    const fields = Object.keys(TASK_COLUMNS) as (keyof Task)[];
+    Object.assign(task, align(task), completion(task, now));
+    writes.push(insertTask(db, task));
+  }
+
+  if (statusChanged && status === 'done') {
+    const next = nextTask(task, today, now);
+    // It is there already if the owner has completed the task too, or deleted if it was reopened.
+    if (next) {
+      const columns = Object.values(TASK_COLUMNS).filter((column) => column !== 'id');
+      writes.push(
+        insertTask(
+          db,
+          next,
+          `ON CONFLICT (id) DO UPDATE SET rev = excluded.rev,
+             ${columns.map((column) => `${column} = excluded.${column}`).join(', ')}
+           WHERE tasks.deleted_at IS NOT NULL`,
+        ),
+      );
+    }
+  } else if (statusChanged && existing?.status === 'done' && existing.repeat) {
+    // The same condition as `isUntouched`.
     writes.push(
       db
         .prepare(
-          `INSERT INTO tasks (${fields.map((field) => TASK_COLUMNS[field]).join(', ')}, rev)
-           VALUES (${fields.map(() => '?').join(', ')}, ${REV})`,
+          `UPDATE tasks SET deleted_at = ?1, updated_at = ?1, rev = ${REV}
+           WHERE id = ?2 AND status = 'todo' AND times_done = 0 AND deleted_at IS NULL`,
         )
-        .bind(...fields.map((field) => task[field] as string | number | null)),
+        .bind(now, nextTaskId(existing.id)),
     );
   }
 
@@ -312,7 +369,13 @@ export async function writeTask(env: Env, input: TaskInput) {
     );
   }
 
-  const result = { id: task.id, status: task.status };
+  const result = compact({
+    id: task.id,
+    status: task.status,
+    scheduledOn: task.repeat && task.scheduledOn,
+    dueOn: task.repeat && task.dueOn,
+    repeat: task.repeat,
+  });
   if (writes.length === 0) return { ...result, result: 'unchanged' };
   try {
     await db.batch([db.prepare(NEXT_REV), ...writes]);
@@ -335,19 +398,63 @@ export async function writeTask(env: Env, input: TaskInput) {
   return { ...result, result: existing ? 'updated' : 'created', ownerNotified: notified !== null };
 }
 
+const insertTask = (db: D1Database, task: Task, conflict = '') => {
+  const fields = Object.keys(TASK_COLUMNS) as (keyof Task)[];
+  return db
+    .prepare(
+      `INSERT INTO tasks (${fields.map((field) => TASK_COLUMNS[field]).join(', ')}, rev)
+       VALUES (${fields.map(() => '?').join(', ')}, ${REV}) ${conflict}`,
+    )
+    .bind(...fields.map((field) => task[field]));
+};
+
+function readRepeat(rule: string, start: string): string {
+  const repeat = parseRepeat(rule, start);
+  if (repeat) return formatRepeat(repeat);
+  throw new AgentError(
+    `Unknown \`repeat\` "${rule}". Use FREQ=DAILY, FREQ=WEEKLY;BYDAY=MO,FR or FREQ=MONTHLY;BYMONTHDAY=31, and INTERVAL if needed. Other parts are not supported.`,
+  );
+}
+
+/** The day it is for the owner, by the phone used last. */
+async function ownerTime(db: D1Database, now: Date) {
+  const [device] = await listDevices(db);
+  const timeZone = device?.timeZone ?? 'UTC';
+  return { timeZone, today: localTime(now, timeZone).day };
+}
+
 async function findExisting(
   db: D1Database,
-  { id, externalKey }: TaskInput,
+  { id, externalKey, status }: TaskInput,
   project: string | null | undefined,
+  today: string,
+  timeZone: string,
 ): Promise<Found | undefined> {
   if (id) return liveTask(db, id);
   if (!externalKey) return undefined;
-  const [task] = await findTasks(
+  let [task] = await findTasks(
     db,
     'project_id IS ? AND external_key = ? ORDER BY deleted_at IS NOT NULL LIMIT 1',
     project ?? null,
     externalKey,
   );
+  if (task?.status === 'done' && task.repeat) {
+    // The key belongs to the first task of the series; the agent means the open one.
+    const [current, previous] = await findTasks(
+      db,
+      `id BETWEEN ? AND ?
+       ORDER BY deleted_at IS NULL AND status NOT IN ('done', 'cancelled') DESC, created_at DESC, id DESC
+       LIMIT 2`,
+      ...seriesIds(task.id),
+    );
+    // An agent that got no answer repeats "done"; that must not complete the next one too.
+    const repeated =
+      status === 'done' &&
+      (calendarDay(current!) ?? '') > today &&
+      previous?.completedAt &&
+      localTime(new Date(previous.completedAt), timeZone).day === today;
+    task = repeated ? previous : current;
+  }
   if (task?.deletedAt) {
     throw new AgentError('The owner has deleted this task. Do not add it again.');
   }
@@ -356,8 +463,7 @@ async function findExisting(
 
 /** The owner's plan as the app shows it, in the time zone of the owner's phone. */
 export async function agenda(db: D1Database, days: number, now: Date) {
-  const [device] = await listDevices(db);
-  const { day: today } = localTime(now, device?.timeZone ?? 'UTC');
+  const { today } = await ownerTime(db, now);
   const tasks = (await findTasks(
     db,
     `deleted_at IS NULL AND status NOT IN ('done', 'cancelled')`,

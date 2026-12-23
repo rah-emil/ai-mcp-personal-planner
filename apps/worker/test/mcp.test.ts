@@ -1,4 +1,4 @@
-import type { SyncResponse } from '@planner/shared';
+import { localDay, nextTask, type SyncResponse, type Task } from '@planner/shared';
 import { env } from 'cloudflare:workers';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -201,6 +201,65 @@ describe('tasks', () => {
       later: [{ day: '2026-01-14', tasks: [{ title: 'Later' }] }],
       undated: [],
     });
+  });
+
+  it('repeats a task: one open at a time, on the days of its rule', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-23T10:00:00Z') });
+    const open = () => tool('find_tasks');
+    expect((await add({ title: 'A', repeat: 'FREQ=YEARLY' })).refused).toContain('FREQ=WEEKLY');
+    const report = { title: 'Report', externalKey: 'report', repeat: 'FREQ=WEEKLY;INTERVAL=2;BYDAY=FR' };
+    const first = await add({ ...report, timesPerDay: 2 });
+    expect(first).toMatchObject({ scheduledOn: '2026-12-25', repeat: report.repeat });
+
+    // Two Fridays late, and by the key. A repeated call must not complete the next one.
+    vi.setSystemTime(new Date('2027-01-05T10:00:00Z'));
+    const done = { externalKey: 'report', status: 'done' };
+    expect(await add(done)).toMatchObject({ id: first.id, result: 'updated' });
+    expect(await add(done)).toMatchObject({ id: first.id, result: 'unchanged' });
+    const [next, ...others] = await open();
+    expect(others).toEqual([]);
+    expect(next).toMatchObject({ scheduledOn: '2027-01-08', timesPerDay: 2, timesDone: 0 });
+    expect((await phone()).tasks).toMatchObject([
+      { id: first.id, status: 'done', timesDone: 2 },
+      { id: next.id, status: 'todo', completedAt: null, externalKey: null },
+    ]);
+
+    // The key now means the open task.
+    expect(await add({ ...report, title: 'Report!' })).toMatchObject({ id: next.id });
+    // Reopened, then done again: still one open task.
+    await add({ id: first.id, status: 'todo' });
+    expect(await open()).toMatchObject([{ id: first.id, timesDone: 1 }]);
+    await add({ id: first.id, status: 'done' });
+    expect(await open()).toMatchObject([{ id: next.id, scheduledOn: '2027-01-08' }]);
+
+    await add({ id: next.id, repeat: null });
+    await add({ id: next.id, status: 'done' });
+    expect(await open()).toEqual([]);
+  });
+
+  it('adds one next task when the owner and an agent complete the same one', async () => {
+    const { id } = await add({ title: 'Water', repeat: 'FREQ=DAILY' });
+    const [row] = (await phone()).tasks;
+    const now = new Date().toISOString();
+    const done = { ...row!, status: 'done', completedAt: now, timesDone: 1 } as Task;
+    await add({ id, status: 'done' });
+    await phone({
+      tasks: [
+        { row: done, fields: ['status', 'completedAt', 'timesDone'] },
+        { row: nextTask(done, localDay(new Date()), now), fields: null },
+      ],
+    });
+    expect(await tool('find_tasks')).toHaveLength(1);
+  });
+
+  it('stops a series that the owner has deleted', async () => {
+    const water = { title: 'Water', externalKey: 'water', repeat: 'FREQ=DAILY' };
+    const { id } = await add(water);
+    await add({ id, status: 'done' });
+    const next = (await phone()).tasks.find((task) => task.status === 'todo');
+    const deletedAt = new Date().toISOString();
+    await phone({ tasks: [{ row: { ...next, deletedAt }, fields: ['deletedAt'] }] });
+    expect((await add(water)).refused).toContain('deleted');
   });
 
   it('is saved even when the notification fails', async () => {

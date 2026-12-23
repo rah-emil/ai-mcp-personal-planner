@@ -71,6 +71,11 @@ const MIGRATIONS = [
   );
   INSERT INTO sync_state (database_id, since) VALUES (NULL, 0);
   `,
+  `
+  ALTER TABLE tasks ADD COLUMN repeat TEXT;
+  ALTER TABLE tasks ADD COLUMN times_per_day INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE tasks ADD COLUMN times_done INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<void> {

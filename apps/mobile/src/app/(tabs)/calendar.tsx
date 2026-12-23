@@ -4,6 +4,7 @@ import {
   dayToLocalDate,
   groupByDay,
   monthGrid,
+  repeatsByDay,
   startOfMonth,
   weekDays,
   type Task,
@@ -30,6 +31,8 @@ export default function CalendarScreen() {
   const [selected, setSelected] = useState(today);
   const days = groupByDay(visibleTasks);
   const week = weekDays(selected, firstWeekday);
+  const weeks = mode === 'month' ? monthGrid(selected, firstWeekday) : [week];
+  const repeats = repeatsByDay(visibleTasks, today, weeks[0][0], weeks[weeks.length - 1][6]);
 
   const format = (day: string, options: Intl.DateTimeFormatOptions) =>
     formatDay(dayToLocalDate(day), locale, options);
@@ -97,9 +100,10 @@ export default function CalendarScreen() {
         </View>
         {mode === 'month' ? (
           <MonthGrid
-            weeks={monthGrid(selected, firstWeekday)}
+            weeks={weeks}
             selected={selected}
             days={days}
+            repeats={repeats}
             onSelect={setSelected}
           />
         ) : null}
@@ -107,13 +111,14 @@ export default function CalendarScreen() {
 
       {(mode === 'week' ? week : [selected]).map((day) => {
         const tasks = days.get(day) ?? [];
+        const upcoming = repeats.get(day) ?? [];
         return (
           <Section
             key={day}
             title={format(day, { weekday: 'long', day: 'numeric', month: 'long' })}
             color={day === today ? theme.accent : undefined}>
-            {tasks.length > 0 ? (
-              <TaskList tasks={tasks} />
+            {tasks.length + upcoming.length > 0 ? (
+              <TaskList tasks={tasks} repeats={upcoming} />
             ) : (
               <Text variant="small" color={theme.textMuted} style={styles.free}>
                 {t.calendar.free}
@@ -130,11 +135,13 @@ function MonthGrid({
   weeks,
   selected,
   days,
+  repeats,
   onSelect,
 }: {
   weeks: string[][];
   selected: string;
   days: Map<string, Task[]>;
+  repeats: Map<string, Task[]>;
   onSelect: (day: string) => void;
 }) {
   const theme = useTheme();
@@ -153,7 +160,8 @@ function MonthGrid({
       {weeks.map((week) => (
         <View key={week[0]} style={styles.week}>
           {week.map((day) => {
-            const tasks = days.get(day) ?? [];
+            const open = days.get(day)?.length ?? 0;
+            const tasks = [...(days.get(day) ?? []), ...(repeats.get(day) ?? [])];
             const isSelected = day === selected;
             const inMonth = day.slice(0, 7) === selected.slice(0, 7);
             return (
@@ -177,9 +185,9 @@ function MonthGrid({
                   style={day === today && styles.strong}>
                   {Number(day.slice(8))}
                 </Text>
-                {/* One dot per task, up to three, most important first. */}
+                {/* One dot per task, up to three, most important first. Repeats to come are paler. */}
                 <View style={styles.dots}>
-                  {tasks.slice(0, 3).map((task) => (
+                  {tasks.slice(0, 3).map((task, index) => (
                     <View
                       key={task.id}
                       style={[
@@ -188,6 +196,7 @@ function MonthGrid({
                           backgroundColor: isSelected
                             ? theme.onAccent
                             : theme.priority[task.priority],
+                          opacity: index < open ? 1 : 0.4,
                         },
                       ]}
                     />

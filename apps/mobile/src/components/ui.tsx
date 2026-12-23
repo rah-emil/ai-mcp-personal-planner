@@ -10,6 +10,8 @@ import {
 
 import { radius, space, useTheme } from '@/theme';
 
+import { Icon } from './icon';
+
 const variants = StyleSheet.create({
   title: { fontSize: 32, fontWeight: '700', letterSpacing: -0.4 },
   heading: { fontSize: 17, fontWeight: '600' },
@@ -166,6 +168,66 @@ export function Chips<Value extends string | number | boolean | null>({
   );
 }
 
+/** A setting with its options below the label. */
+export function Choice({ label, children }: { label: string; children: ReactNode }) {
+  const theme = useTheme();
+  return (
+    <View style={styles.choice}>
+      <Text variant="small" color={theme.textMuted} style={styles.choiceLabel}>
+        {label}
+      </Text>
+      {children}
+    </View>
+  );
+}
+
+/** A small number, changed one by one. `text` is how to show it. */
+export function Stepper({
+  label,
+  value,
+  text = String(value),
+  min,
+  max,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  text?: string;
+  min: number;
+  max: number;
+  onChange: (value: number) => void;
+}) {
+  const theme = useTheme();
+  const set = (next: number) => onChange(Math.min(max, Math.max(min, next)));
+  return (
+    <View
+      accessible
+      accessibilityRole="adjustable"
+      accessibilityLabel={label}
+      accessibilityValue={{ text }}
+      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+      onAccessibilityAction={({ nativeEvent }) =>
+        set(value + (nativeEvent.actionName === 'increment' ? 1 : -1))
+      }
+      style={styles.stepper}>
+      <Text style={styles.stepperLabel}>{label}</Text>
+      <Pressable
+        disabled={value <= min}
+        onPress={() => set(value - 1)}
+        style={[styles.step, { opacity: value <= min ? 0.3 : 1 }]}>
+        <Icon name="remove" color={theme.accent} size={16} />
+      </Pressable>
+      <Text style={styles.stepperValue}>{text}</Text>
+      <Pressable
+        disabled={value >= max}
+        onPress={() => set(value + 1)}
+        style={[styles.step, { opacity: value >= max ? 0.3 : 1 }]}>
+        <Icon name="add" color={theme.accent} size={16} />
+      </Pressable>
+    </View>
+  );
+}
+
 export function EmptyState({
   title,
   body,
@@ -217,6 +279,12 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
   },
   chipSelected: { fontWeight: '600' },
+  choice: { paddingVertical: space.m, gap: space.s },
+  choiceLabel: { paddingHorizontal: space.l },
+  stepper: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingLeft: space.l },
+  stepperLabel: { flex: 1 },
+  stepperValue: { minWidth: 48, textAlign: 'center' },
+  step: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   empty: { alignItems: 'center', gap: space.s, paddingHorizontal: 40, paddingVertical: 56 },
   centered: { textAlign: 'center' },
 });

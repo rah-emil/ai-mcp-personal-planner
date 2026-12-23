@@ -10,22 +10,48 @@ import { space, useTheme } from '@/theme';
 import { Icon, PriorityIcon } from './icon';
 import { IncomeLabel } from './income-label';
 import { ProjectDot } from './project-dot';
+import { RepeatLabel, useRepeatTexts } from './repeat-label';
 import { StatusLabel } from './status-label';
 import { Divider, Text } from './ui';
 
-export function TaskList({ tasks }: { tasks: Task[] }) {
-  return tasks.map((task, index) => (
+/** `repeats` are open tasks that will come up again on the day the list is for. */
+export function TaskList({ tasks, repeats = [] }: { tasks: Task[]; repeats?: Task[] }) {
+  return [...tasks, ...repeats].map((task, index) => (
     <Fragment key={task.id}>
       {index > 0 ? <Divider /> : null}
-      <TaskRow task={task} />
+      {index < tasks.length ? <TaskRow task={task} /> : <RepeatRow task={task} />}
     </Fragment>
   ));
+}
+
+const openTask = (task: Task) =>
+  router.push({ pathname: '/task/[id]', params: { id: task.id } });
+
+/** Nothing to tick off yet: the task itself is on an earlier day. */
+function RepeatRow({ task }: { task: Task }) {
+  const theme = useTheme();
+  const { t } = useI18n();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${task.title}, ${t.repeat.title}`}
+      onPress={() => openTask(task)}
+      style={({ pressed }) => [styles.repeat, { opacity: pressed ? 0.6 : 1 }]}>
+      <View style={styles.repeatIcon}>
+        <Icon name="repeat" color={theme.textMuted} size={15} />
+      </View>
+      <Text numberOfLines={1} color={theme.textMuted} style={styles.repeatTitle}>
+        {task.title}
+      </Text>
+    </Pressable>
+  );
 }
 
 function TaskRow({ task }: { task: Task }) {
   const theme = useTheme();
   const { t, locale } = useI18n();
   const { projects, today, toggleDone } = usePlanner();
+  const { label: repeatLabel } = useRepeatTexts();
   const project = projects.find((candidate) => candidate.id === task.projectId);
   const done = task.status === 'done';
   const closed = done || task.status === 'cancelled';
@@ -61,11 +87,12 @@ function TaskRow({ task }: { task: Task }) {
           t.statuses[task.status],
           project?.name,
           due,
+          repeatLabel(task),
           task.origin === 'agent' ? t.task.fromAgent : null,
         ]
           .filter(Boolean)
           .join(', ')}
-        onPress={() => router.push({ pathname: '/task/[id]', params: { id: task.id } })}
+        onPress={() => openTask(task)}
         style={({ pressed }) => [styles.main, { opacity: pressed ? 0.6 : 1 }]}>
         <View style={styles.texts}>
           <Text
@@ -90,6 +117,7 @@ function TaskRow({ task }: { task: Task }) {
                 {due}
               </Text>
             ) : null}
+            <RepeatLabel task={task} />
           </View>
         </View>
         {task.origin === 'agent' ? <Icon name="agent" color={theme.textMuted} size={14} /> : null}
@@ -118,6 +146,9 @@ const styles = StyleSheet.create({
     paddingVertical: space.m,
     paddingRight: space.l,
   },
+  repeat: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingRight: space.l },
+  repeatIcon: { width: 52, alignItems: 'center' },
+  repeatTitle: { flex: 1 },
   texts: { flex: 1, gap: 3 },
   closed: { textDecorationLine: 'line-through' },
   meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10 },

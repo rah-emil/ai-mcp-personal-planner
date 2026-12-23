@@ -167,6 +167,27 @@ export const en = {
     deleteTitle: 'Delete the task?',
     notFound: 'This task no longer exists',
   },
+  repeat: {
+    title: 'Repeat',
+    none: 'Never',
+    daily: 'Daily',
+    workdays: 'On weekdays',
+    weekly: 'Weekly',
+    monthly: 'Monthly',
+    interval: 'Interval',
+    days: (count: number) => (count === 1 ? '1 day' : `${count} days`),
+    weeks: (count: number) => (count === 1 ? '1 week' : `${count} weeks`),
+    months: (count: number) => (count === 1 ? '1 month' : `${count} months`),
+    monthDay: 'Day of the month',
+    timesPerDay: 'Times a day',
+    timesDone: 'Already done',
+    everyDays: (count: number) => (count === 1 ? 'Every day' : `Every ${count} days`),
+    everyWeeks: (count: number, weekdays: string) =>
+      count === 1 ? `Every week: ${weekdays}` : `Every ${count} weeks: ${weekdays}`,
+    everyMonths: (count: number, day: number) =>
+      count === 1 ? `Every month on day ${day}` : `Every ${count} months on day ${day}`,
+    progress: (done: number, total: number) => `${done} of ${total}`,
+  },
   priorities: {
     highest: 'Highest',
     high: 'High',

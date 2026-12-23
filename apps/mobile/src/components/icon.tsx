@@ -10,6 +10,8 @@ const icons = {
   close: { ios: 'xmark.circle.fill', android: 'cancel', web: 'cancel' },
   next: { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' },
   previous: { ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' },
+  remove: { ios: 'minus', android: 'remove', web: 'remove' },
+  repeat: { ios: 'repeat', android: 'repeat', web: 'repeat' },
   highest: {
     ios: 'chevron.up.2',
     android: 'keyboard_double_arrow_up',
