@@ -5,7 +5,6 @@ import { Fragment, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, StyleSheet, TextInput, View } from 'react-native';
 
 import { FormScreen } from '@/components/form-screen';
-import { Icon } from '@/components/icon';
 import { TaskFields } from '@/components/task-fields';
 import { Button, Divider, EmptyState, Section, Text } from '@/components/ui';
 import { addNote, deleteTask, difference, listNotes, updateTask } from '@/db/repository';
@@ -71,12 +70,9 @@ function TaskEditor({ task }: { task: Task }) {
       canSave={draft.title.trim() !== ''}
       onSave={() => mutate((db) => updateTask(db, task, draft))}>
       {task.origin === 'agent' ? (
-        <View style={styles.origin}>
-          <Icon name="agent" color={theme.textMuted} size={14} />
-          <Text variant="small" color={theme.textMuted}>
-            {task.agentName ? `${t.task.fromAgent}: ${task.agentName}` : t.task.fromAgent}
-          </Text>
-        </View>
+        <Text variant="small" color={theme.textMuted} style={styles.origin}>
+          {task.agentName ? `${t.task.fromAgent}: ${task.agentName}` : t.task.fromAgent}
+        </Text>
       ) : null}
       {waiting ? <Notes taskId={task.id} /> : null}
       <TaskFields
@@ -144,7 +140,7 @@ function Notes({ taskId }: { taskId: string }) {
 }
 
 const styles = StyleSheet.create({
-  origin: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 20 },
+  origin: { paddingHorizontal: 20 },
   compose: { flexDirection: 'row', alignItems: 'center', minHeight: 52 },
   input: { flex: 1, fontSize: 16, paddingHorizontal: space.l, paddingVertical: space.m },
   note: { gap: 2, paddingHorizontal: space.l, paddingVertical: space.m },
