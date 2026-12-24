@@ -33,6 +33,17 @@ export const listTasks = (db: SQLiteDatabase): Promise<Task[]> =>
 export const listNotes = (db: SQLiteDatabase, taskId: string): Promise<TaskNote[]> =>
   selectRows(db, 'task_notes', 'task_id = ? ORDER BY created_at DESC', taskId);
 
+/** The last entry of every task in review: the result, or what the owner has answered to it. */
+export async function listReviewNotes(db: SQLiteDatabase): Promise<Map<string, TaskNote>> {
+  const notes = await selectRows(
+    db,
+    'task_notes',
+    `task_id IN (SELECT id FROM tasks WHERE status = 'in_review' AND deleted_at IS NULL)
+     ORDER BY created_at`,
+  );
+  return new Map(notes.map((note) => [note.taskId, note]));
+}
+
 export const listWorkHours = (db: SQLiteDatabase): Promise<WorkHours[]> =>
   selectRows(db, 'work_hours', 'true');
 

@@ -49,6 +49,11 @@ const config: ExpoConfig = {
     'expo-localization',
     ['expo-secure-store', { faceIDPermission: false }],
     '@react-native-community/datetimepicker',
+    [
+      'expo-audio',
+      // Only a short sound of the app itself: no recording, nothing in the background.
+      { microphonePermission: false, recordAudioAndroid: false, enableBackgroundPlayback: false },
+    ],
     ['expo-notifications', { enableRemoteNotifications: push }],
     [
       'expo-splash-screen',

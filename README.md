@@ -8,7 +8,8 @@ It is self-hosted and designed to run entirely on the Cloudflare free plan. You 
 
 ## What works now
 
-- **Waiting for you**: tasks where an agent needs your decision, or has work ready for review, come first
+- **Waiting for you**: tasks where an agent needs your decision come first
+- **In review**: work your agents have finished, with the result and its link; accept it with one tap
 - **Today**: carried over, planned, undated and completed tasks
 - **Calendar**: week list and month grid
 - **Work window**: how many hours you have on each day, 7 on weekdays until you change it. Every task can say how much of your own time it takes, so agents see on which day a task still fits

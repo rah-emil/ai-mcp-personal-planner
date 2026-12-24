@@ -14,6 +14,8 @@ export default function TodayScreen() {
   const { t, locale } = useI18n();
   const { today, tasks, projects, visibleTasks, mutate, syncStatus } = usePlanner();
   const plan = planDay(visibleTasks, today);
+  const review = plan.waiting.filter((task) => task.status === 'in_review');
+  const questions = plan.waiting.filter((task) => task.status !== 'in_review');
   const firstRun = tasks.length === 0 && projects.length === 0;
 
   return (
@@ -38,9 +40,14 @@ export default function TodayScreen() {
       ) : (
         <DayLoadCard day={today} />
       )}
-      {plan.waiting.length > 0 ? (
+      {questions.length > 0 ? (
         <Section title={t.today.waiting} color={theme.status.needs_input}>
-          <TaskList tasks={plan.waiting} day={today} />
+          <TaskList tasks={questions} day={today} />
+        </Section>
+      ) : null}
+      {review.length > 0 ? (
+        <Section title={`${t.today.review} · ${review.length}`} color={theme.status.in_review}>
+          <TaskList tasks={review} day={today} review />
         </Section>
       ) : null}
       {plan.overdue.length > 0 ? (

@@ -9,6 +9,7 @@ import { TaskFields } from '@/components/task-fields';
 import { Button, Divider, EmptyState, Section, Text } from '@/components/ui';
 import { addNote, deleteTask, difference, listNotes, updateTask } from '@/db/repository';
 import { useI18n } from '@/i18n';
+import { celebrate } from '@/state/completion';
 import { usePlanner } from '@/state/planner';
 import { space, useTheme } from '@/theme';
 
@@ -52,6 +53,12 @@ function TaskEditor({ task }: { task: Task }) {
   // The agent's question or result is in the log, so show it before the form.
   const waiting = isWaitingForOwner(task);
 
+  const save = async () => {
+    const saved = await mutate((db) => updateTask(db, task, draft));
+    if (saved && draft.status === 'done' && task.status !== 'done') celebrate();
+    return saved;
+  };
+
   const confirmDelete = () =>
     Alert.alert(t.task.deleteTitle, task.title, [
       { text: t.common.cancel, style: 'cancel' },
@@ -68,7 +75,7 @@ function TaskEditor({ task }: { task: Task }) {
     <FormScreen
       title={t.task.edit}
       canSave={draft.title.trim() !== ''}
-      onSave={() => mutate((db) => updateTask(db, task, draft))}>
+      onSave={save}>
       {task.origin === 'agent' ? (
         <Text variant="small" color={theme.textMuted} style={styles.origin}>
           {task.agentName ? `${t.task.fromAgent}: ${task.agentName}` : t.task.fromAgent}

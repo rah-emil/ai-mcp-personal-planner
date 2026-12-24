@@ -8,6 +8,7 @@ import {
   type Project,
   type Task,
   type TaskDraft,
+  type TaskNote,
   type WorkHours,
 } from '@planner/shared';
 import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
@@ -25,6 +26,8 @@ interface Planner {
   today: string;
   projects: Project[];
   tasks: Task[];
+  /** The last entry of every task in review, by the ID of the task. */
+  reviewNotes: ReadonlyMap<string, TaskNote>;
   workHours: WorkHours[];
   holidays: Holidays;
   /** Where the holidays are from; `null` if the owner has not chosen. */
@@ -46,20 +49,25 @@ interface Planner {
   syncStatus: SyncStatus | null;
 }
 
-type Data = Pick<Planner, 'projects' | 'tasks' | 'workHours' | 'holidays' | 'country'> & {
+type Data = Pick<
+  Planner,
+  'projects' | 'tasks' | 'reviewNotes' | 'workHours' | 'holidays' | 'country'
+> & {
   holidayYears: HolidayYear[];
 };
 
 async function load(db: SQLiteDatabase): Promise<Data> {
-  const [projects, tasks, workHours, holidayYears] = await Promise.all([
+  const [projects, tasks, reviewNotes, workHours, holidayYears] = await Promise.all([
     repository.listProjects(db),
     repository.listTasks(db),
+    repository.listReviewNotes(db),
     repository.listWorkHours(db),
     repository.listHolidayYears(db),
   ]);
   return {
     projects,
     tasks,
+    reviewNotes,
     workHours,
     holidayYears,
     holidays: holidaysByDay(holidayYears),
@@ -135,6 +143,7 @@ export function PlannerProvider({
     today,
     projects: data.projects,
     tasks: data.tasks,
+    reviewNotes: data.reviewNotes,
     workHours: data.workHours,
     holidays: data.holidays,
     country: data.country,

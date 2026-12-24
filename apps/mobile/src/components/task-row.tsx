@@ -1,12 +1,21 @@
-import { compareTimes, dayToLocalDate, timeOn, type Task } from '@planner/shared';
+import { compareTimes, countOnce, dayToLocalDate, timeOn, type Task } from '@planner/shared';
 import { router } from 'expo-router';
-import { Fragment } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Fragment, useState } from 'react';
+import { Alert, Linking, Pressable, StyleSheet, View } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 
 import { formatDay, formatTime, useI18n } from '@/i18n';
+import { acknowledge, celebrate } from '@/state/completion';
 import { usePlanner } from '@/state/planner';
-import { space, useTheme } from '@/theme';
+import { radius, space, useTheme } from '@/theme';
 
+import { firstLink } from './first-link';
 import { Icon, PriorityIcon } from './icon';
 import { IncomeLabel } from './income-label';
 import { ProjectDot } from './project-dot';
@@ -14,22 +23,36 @@ import { RepeatLabel, useRepeatTexts } from './repeat-label';
 import { StatusLabel } from './status-label';
 import { Divider, Text } from './ui';
 
-/** `day` is the day the list is for, and `repeats` are tasks that will come up again on it. */
+/** How long a completed task stays to show its tick, and then takes to leave the list. */
+const TICK_MS = 450;
+const LEAVE_MS = 250;
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * `day` is the day the list is for, and `repeats` are tasks that will come up again on it.
+ * `review` shows the result of every task, to accept it without opening the task.
+ */
 export function TaskList({
   tasks,
   day,
   repeats = [],
+  review = false,
 }: {
   tasks: Task[];
   day?: string;
   repeats?: Task[];
+  review?: boolean;
 }) {
   const rows =
     day && repeats.length > 0 ? [...tasks, ...repeats].sort(compareTimes(day)) : tasks;
   return rows.map((task, index) => (
     <Fragment key={task.id}>
       {index > 0 ? <Divider /> : null}
-      {repeats.includes(task) ? <RepeatRow task={task} /> : <TaskRow task={task} day={day} />}
+      {repeats.includes(task) ? (
+        <RepeatRow task={task} />
+      ) : (
+        <TaskRow task={task} day={day} review={review} />
+      )}
     </Fragment>
   ));
 }
@@ -60,14 +83,54 @@ function RepeatRow({ task }: { task: Task }) {
   );
 }
 
-function TaskRow({ task, day }: { task: Task; day?: string }) {
+/** Ticks a task off: it shows the tick, leaves the list, and only then is saved as done. */
+function useTick(task: Task) {
+  const { today, toggleDone } = usePlanner();
+  const [closing, setClosing] = useState(false);
+  const height = useSharedValue(0);
+  const shown = useSharedValue(1);
+  const scale = useSharedValue(1);
+  const rowStyle = useAnimatedStyle(() => ({
+    height: shown.get() === 1 ? 'auto' : height.get() * shown.get(),
+    opacity: shown.get(),
+  }));
+  const checkStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
+
+  const tick = async () => {
+    if (closing) return;
+    if (task.status === 'done') {
+      await toggleDone(task);
+      return;
+    }
+    scale.set(withSequence(withTiming(1.35, { duration: 120 }), withSpring(1)));
+    if (countOnce(task, today).status !== 'done') {
+      acknowledge();
+      await toggleDone(task);
+      return;
+    }
+    celebrate();
+    setClosing(true);
+    await wait(TICK_MS);
+    shown.set(withTiming(0, { duration: LEAVE_MS }));
+    await wait(LEAVE_MS);
+    if (await toggleDone(task)) return;
+    shown.set(1);
+    setClosing(false);
+  };
+
+  return { tick, closing, rowStyle, checkStyle, setHeight: (value: number) => height.set(value) };
+}
+
+function TaskRow({ task, day, review }: { task: Task; day?: string; review: boolean }) {
   const theme = useTheme();
   const { t, locale } = useI18n();
-  const { projects, today, toggleDone } = usePlanner();
+  const { projects, today } = usePlanner();
+  const { tick, closing, rowStyle, checkStyle, setHeight } = useTick(task);
   const { label: repeatLabel } = useRepeatTexts();
   const project = projects.find((candidate) => candidate.id === task.projectId);
-  const done = task.status === 'done';
-  const closed = done || task.status === 'cancelled';
+  const done = closing || task.status === 'done';
+  const closed = task.status === 'done' || task.status === 'cancelled';
+  const crossed = closing || closed;
   const late = !closed && task.dueOn !== null && task.dueOn < today;
   const due =
     task.dueOn && !closed
@@ -86,22 +149,23 @@ function TaskRow({ task, day }: { task: Task; day?: string }) {
           .join(', ')
       : null;
 
-  return (
+  const row = (
     <View style={styles.row}>
       <Pressable
         accessibilityRole="checkbox"
         accessibilityState={{ checked: done }}
         accessibilityLabel={`${done ? t.task.markOpen : t.task.markDone}: ${task.title}`}
-        onPress={() => void toggleDone(task)}
+        onPress={() => void tick()}
         style={styles.checkArea}>
-        <View
+        <Animated.View
           style={[
             styles.check,
             { borderColor: done ? theme.accent : theme.textMuted },
             done && { backgroundColor: theme.accent },
+            checkStyle,
           ]}>
           {done ? <Icon name="check" color={theme.onAccent} size={12} /> : null}
-        </View>
+        </Animated.View>
       </Pressable>
       <Pressable
         accessibilityRole="button"
@@ -123,8 +187,8 @@ function TaskRow({ task, day }: { task: Task; day?: string }) {
         <View style={styles.texts}>
           <Text
             numberOfLines={2}
-            color={closed ? theme.textMuted : theme.text}
-            style={closed && styles.closed}>
+            color={crossed ? theme.textMuted : theme.text}
+            style={crossed && styles.closed}>
             {task.title}
           </Text>
           <View style={styles.meta}>
@@ -139,7 +203,7 @@ function TaskRow({ task, day }: { task: Task; day?: string }) {
               </Text>
             ) : null}
             <IncomeLabel income={task.income} />
-            <StatusLabel status={task.status} />
+            {review ? null : <StatusLabel status={task.status} />}
             {project ? (
               <View style={styles.project}>
                 <ProjectDot color={project.color} />
@@ -160,10 +224,115 @@ function TaskRow({ task, day }: { task: Task; day?: string }) {
       </Pressable>
     </View>
   );
+
+  return (
+    <Animated.View style={[styles.leaving, rowStyle]}>
+      <View onLayout={({ nativeEvent }) => setHeight(nativeEvent.layout.height)}>
+        {row}
+        {review ? <Result task={task} disabled={closing} onAccept={() => void tick()} /> : null}
+      </View>
+    </Animated.View>
+  );
+}
+
+/** What the agent has handed in, with the two things to do about it in a list. */
+function Result({
+  task,
+  disabled,
+  onAccept,
+}: {
+  task: Task;
+  disabled: boolean;
+  onAccept: () => void;
+}) {
+  const theme = useTheme();
+  const { t } = useI18n();
+  const note = usePlanner().reviewNotes.get(task.id);
+  const link = note ? firstLink(note.body) : null;
+  return (
+    <View style={styles.result}>
+      {note ? (
+        <Pressable accessibilityRole="button" onPress={() => openTask(task)}>
+          <Text variant="small" color={theme.textMuted} numberOfLines={5}>
+            {note.origin === 'user' ? `${t.task.you}: ${note.body}` : note.body}
+          </Text>
+        </Pressable>
+      ) : null}
+      <View style={styles.actions}>
+        <SmallButton
+          label={t.today.accept}
+          spoken={`${t.today.accept}: ${task.title}`}
+          disabled={disabled}
+          primary
+          onPress={onAccept}
+        />
+        {link ? (
+          <SmallButton
+            label={link.host}
+            spoken={link.host}
+            onPress={() =>
+              Linking.openURL(link.url).catch((error: unknown) => Alert.alert(String(error)))
+            }
+          />
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+function SmallButton({
+  label,
+  spoken,
+  primary = false,
+  disabled = false,
+  onPress,
+}: {
+  label: string;
+  spoken: string;
+  primary?: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={spoken}
+      disabled={disabled}
+      hitSlop={{ top: 5, bottom: 5 }}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.smallButton,
+        {
+          backgroundColor: primary ? theme.accent : theme.surfaceMuted,
+          opacity: pressed ? 0.7 : 1,
+        },
+      ]}>
+      <Text
+        variant="small"
+        numberOfLines={1}
+        color={primary ? theme.onAccent : theme.accent}
+        style={styles.smallButtonLabel}>
+        {label}
+      </Text>
+    </Pressable>
+  );
 }
 
 const styles = StyleSheet.create({
+  leaving: { overflow: 'hidden' },
   row: { flexDirection: 'row', minHeight: 56 },
+  result: { gap: space.m, paddingLeft: 52, paddingRight: space.l, paddingBottom: space.m },
+  actions: { flexDirection: 'row', gap: space.s },
+  smallButton: {
+    minHeight: 34,
+    flexShrink: 1,
+    justifyContent: 'center',
+    paddingHorizontal: space.l,
+    borderRadius: radius.m,
+    borderCurve: 'continuous',
+  },
+  smallButtonLabel: { fontWeight: '600' },
   checkArea: { width: 52, alignItems: 'center', paddingTop: 15 },
   check: {
     width: 22,

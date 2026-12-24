@@ -256,3 +256,20 @@ describe('holidays', () => {
     expect(await repository.listHolidayYears(db)).toMatchObject([{ country: null, days: [] }]);
   });
 });
+
+describe('review', () => {
+  it('shows the last entry of the tasks in review only', async () => {
+    const agent = { origin: 'agent', agentName: 'codex' } as const;
+    const ready = await repository.createTask(db, draft({ status: 'in_review' }), agent);
+    const asked = await repository.createTask(db, draft({ status: 'needs_input' }), agent);
+    vi.useFakeTimers({ now: new Date('2026-01-05T10:00:00Z') });
+    await repository.addNote(db, ready, 'First result', agent);
+    await repository.addNote(db, asked, 'A question', agent);
+    vi.setSystemTime(new Date('2026-01-05T11:00:00Z'));
+    await repository.addNote(db, ready, 'Second result', agent);
+    vi.useRealTimers();
+
+    const notes = await repository.listReviewNotes(db);
+    expect([...notes].map(([id, note]) => [id, note.body])).toEqual([[ready, 'Second result']]);
+  });
+});

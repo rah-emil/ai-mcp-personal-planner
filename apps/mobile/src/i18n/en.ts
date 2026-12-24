@@ -41,7 +41,9 @@ export const en = {
     failed: 'Could not load the holidays. Check your connection and try again.',
   },
   today: {
-    waiting: 'Waiting for you',
+    waiting: 'Waiting for your answer',
+    review: 'In review',
+    accept: 'Accept',
     overdue: 'Carried over',
     today: 'Today',
     undated: 'No date',
